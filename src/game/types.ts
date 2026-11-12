@@ -5,6 +5,8 @@ export type Declaration = 'riichi' | 'tenpai';
 
 export interface Discard {
   tile: Tile;
+  /** Passed winning tile is concealed from the opponent until the hand ends. */
+  hidden?: boolean;
   tsumogiri: boolean;
   riichi: boolean;
   called: boolean;

@@ -90,7 +90,15 @@ function Melds({ player }: { player: PlayerView }) {
     </div>
   );
 }
-function River({ player, opponent = false }: { player: PlayerView; opponent?: boolean }) {
+function River({
+  player,
+  opponent = false,
+  revealed = false,
+}: {
+  player: PlayerView;
+  opponent?: boolean;
+  revealed?: boolean;
+}) {
   return (
     <div className={`river ${opponent ? 'opponent-river' : ''}`}>
       <span className="river-label">{opponent ? '对手牌河' : '你的牌河'}</span>
@@ -99,11 +107,21 @@ function River({ player, opponent = false }: { player: PlayerView; opponent?: bo
           <div
             key={i}
             className={`discard ${discard.tsumogiri ? 'tsumogiri' : 'tedashi'} ${discard.called ? 'discard-called' : ''}`}
-            title={`${tileName(discard.tile)} · ${discard.tsumogiri ? '摸切' : '手切'}${discard.riichi ? ' · 立直宣言牌' : ''}${discard.called ? ' · 已被鸣牌' : ''}`}
+            title={
+              !revealed && (discard.hidden || discard.tile === 'back')
+                ? '背面弃牌 · 放过自摸'
+                : `${tileName(discard.tile)} · ${discard.hidden ? '放过自摸后亮牌' : discard.tsumogiri ? '摸切' : '手切'}${discard.riichi ? ' · 立直宣言牌' : ''}${discard.called ? ' · 已被鸣牌' : ''}`
+            }
           >
-            <Tile code={discard.tile} small rotated={discard.riichi} muted={discard.tsumogiri} />
+            <Tile
+              code={discard.tile}
+              small
+              back={!revealed && (discard.hidden || discard.tile === 'back')}
+              rotated={discard.riichi}
+              muted={discard.tsumogiri}
+            />
             <span className="discard-origin">
-              {discard.called ? '鸣' : discard.tsumogiri ? '摸' : '手'}
+              {discard.hidden ? '扣' : discard.called ? '鸣' : discard.tsumogiri ? '摸' : '手'}
             </span>
           </div>
         ))}
@@ -229,7 +247,7 @@ export function Table({
       : '对手正在猜你的听口';
   if (attackMine)
     instruction = view.actions.canTsumo
-      ? '可以自摸！也可放过这张牌，继续争取更高分。'
+      ? '可以自摸！也可扣牌放过，继续争取更高分。'
       : `五张进攻 · 本轮还可摸 ${view.attackDrawsLeft} 张`;
   if (view.phase === 'attack' && !attackMine) instruction = '对手逐张摸切中 · 观察新出现的牌';
   if (declaration)
@@ -262,7 +280,7 @@ export function Table({
             </div>
           </div>
           <div className="rivers-area">
-            <River player={opponent} opponent />
+            <River player={opponent} opponent revealed={isEnd} />
             <div className="table-center">
               <div className="center-side">
                 <span>宝牌指示</span>
@@ -296,7 +314,7 @@ export function Table({
                 </span>
               </div>
             </div>
-            <River player={me} />
+            <River player={me} revealed={isEnd} />
           </div>
           <div className="table-watermark">
             天听<span>TENPAI CLUB</span>
@@ -442,7 +460,7 @@ export function Table({
                         disabled={pending}
                         onClick={() => onAction({ type: 'discard', index: me.drawnIndex! })}
                       >
-                        放过 · 摸切
+                        放过 · 扣牌
                       </button>
                     )}
                   </>

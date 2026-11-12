@@ -475,7 +475,13 @@ export function act(state: GameState, seat: Seat, action: GameAction, now = Date
       player.hand.splice(action.index, 1);
       player.drawnIndex = null;
       sortHand(player.hand);
-      player.river.push({ tile, tsumogiri, riichi, called: false });
+      // A passed winning attack tile stays face down to the defender. Preserve
+      // its identity internally so the round-end view can reveal it normally.
+      const hidden = next.phase === 'attack' && choices.canTsumo;
+      player.river.push({
+        tile, tsumogiri, riichi, called: false,
+        ...(hidden ? { hidden: true } : {}),
+      });
       next.lastDiscard = { seat, index: player.river.length - 1 };
       next.rinshan = false;
       if (action.declare) {
@@ -677,7 +683,12 @@ export function publicView(state: GameState, seat: Seat): GameView {
       hand: index === seat || revealed ? player.hand : null,
       concealedCount: player.hand.length,
       drawnIndex: index === seat || revealed ? player.drawnIndex : null,
-      river: player.river,
+      river: player.river.map(discard => {
+        if (!discard.hidden) return discard;
+        return !revealed && index !== seat
+          ? { ...discard, tile: 'back', hidden: true }
+          : { ...discard, hidden: false };
+      }),
       melds: player.melds,
       draws: player.draws,
       declared: player.declared,

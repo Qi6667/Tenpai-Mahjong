@@ -169,6 +169,21 @@ test('a low scoring winning tile may be passed without changing frozen hand', ()
   assert.equal(state.phase, 'attack');
   assert.deepEqual(state.frozenWaits, ['z1']);
   assert.equal(state.players[0].hand.length, 13);
+  const passed = state.players[0].river.at(-1)!;
+  assert.equal(passed.tile, 'z1', 'server retains the real winning tile');
+  assert.equal(passed.hidden, true);
+  assert.equal(publicView(state, 0).players[0].river.at(-1)!.tile, 'z1');
+  assert.equal(publicView(state, 0).players[0].river.at(-1)!.hidden, false);
+  const opponent = publicView(state, 1);
+  assert.equal(opponent.players[0].river.at(-1)!.tile, 'back');
+  assert.equal(opponent.players[0].river.at(-1)!.hidden, true);
+  assert.equal(opponent.lastEvent.includes('z1'), false);
+  state = act(state, 0, { type: 'draw' }, NOW + 6);
+  state = act(state, 0, { type: 'discard', index: 13 }, NOW + 7);
+  assert.equal(state.phase, 'roundEnd');
+  const revealed = publicView(state, 1).players[0].river.at(-2)!;
+  assert.equal(revealed.tile, 'z1', 'round end reveals the concealed winning discard');
+  assert.equal(revealed.hidden, false);
 });
 
 test('normal four-player scoring totals: 20 fu 2 han nondealer tsumo = 1500', () => {
