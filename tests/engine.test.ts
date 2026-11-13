@@ -57,6 +57,51 @@ test('dealing uses 136 tiles, one red per suit, and a separate 14-tile dead wall
   assert.equal(state.deadline, NOW + 30 * 60_000);
 });
 
+test('red-five setting preserves all 136 tiles and remains fixed across rounds', () => {
+  for (const redFives of [true, false]) {
+    let state = createMatch(['A', 'B'], 30, NOW, { redFives });
+    const assertWall = (game: GameState) => {
+      const all = [...game.wall, ...game.deadWall, ...game.players.flatMap((p) => p.hand)];
+      assert.equal(all.length, 136);
+      assert.equal(all.filter((t) => t[1] === '0').length, redFives ? 3 : 0);
+      for (const tile of new Set(all.map(normalizeTile)))
+        assert.equal(all.filter((t) => normalizeTile(t) === tile).length, 4);
+      assert.equal(publicView(game, 0).redFives, redFives);
+    };
+    assertWall(state);
+    state.phase = 'roundEnd';
+    state.result = {
+      reason: 'guess',
+      message: '流局',
+      winner: null,
+      score: null,
+      winningTile: null,
+      waits: [],
+    };
+    state = act(state, 0, { type: 'next' }, NOW + 1);
+    assertWall(state);
+  }
+  const legacy = fixture();
+  delete legacy.redFives;
+  assert.equal(publicView(legacy, 0).redFives, true);
+});
+
+test('ordinary fives have no red dora; enabled red five adds exactly one han', () => {
+  const plain = fixture('m123p12355s45667', 's8');
+  plain.redFives = false;
+  const ordinary = scoreHand(plain, 0)!;
+  assert.equal(
+    ordinary.yaku.some((y) => y.name === '赤ドラ'),
+    false,
+  );
+  const red = structuredClone(plain);
+  red.redFives = true;
+  red.players[0].hand[red.players[0].hand.indexOf('p5')] = 'p0';
+  const withRed = scoreHand(red, 0)!;
+  assert.equal(withRed.han, ordinary.han + 1);
+  assert.equal(withRed.yaku.find((y) => y.name === '赤ドラ')!.han, 1);
+});
+
 test('views contain no opponent concealed tiles, wall, waits, or ura', () => {
   const state = declare();
   const view = publicView(state, 1);
@@ -137,6 +182,39 @@ test('five attack tiles are drawn individually, only the new tile may be discard
   assert.equal(state.guessBatch, 2);
   assert.equal(state.guessesThisBatch, 0);
   assert.equal(state.wall.length, 2);
+});
+
+test('advance combines only a safe discard and the next one visible draw, exactly five total', () => {
+  let state = attack();
+  state.wall = ['m9', 'p9', 's9', 'z4', 'z6', 'm8', 'p8'];
+  const frozen = [...state.players[0].hand];
+  const initialRiverSize = state.players[0].river.length;
+  assert.throws(() => act(state, 0, { type: 'advance' }, NOW), /自动摸切/);
+  state = act(state, 0, { type: 'draw' }, NOW + 1);
+  for (let index = 0; index < 5; index++) {
+    assert.equal(state.phase, 'attack');
+    assert.equal(state.players[0].hand.length, 14);
+    assert.deepEqual(state.players[0].hand.slice(0, -1), frozen);
+    assert.equal(state.attackDrawsLeft, 4 - index);
+    assert.throws(() => act(state, 1, { type: 'advance' }, NOW), /自动摸切/);
+    state = act(state, 0, { type: 'advance' }, NOW + 2 + index);
+  }
+  assert.equal(state.phase, 'guess');
+  assert.equal(state.wall.length, 2);
+  assert.equal(state.players[0].river.length - initialRiverSize, 5);
+  assert.deepEqual(state.players[0].hand, frozen);
+});
+
+test('advance cannot silently discard a winning tile or a tile allowing a legal kan', () => {
+  let winning = attack();
+  winning.wall = ['z1', 'm9'];
+  winning = act(winning, 0, { type: 'draw' }, NOW + 1);
+  assert.throws(() => act(winning, 0, { type: 'advance' }, NOW + 2), /自动摸切/);
+  let kan = attack(declare(fixture('m111p123s123789z1', 'z2')));
+  kan.wall = ['m1', 'p9'];
+  kan = act(kan, 0, { type: 'draw' }, NOW + 1);
+  assert.ok(publicView(kan, 0).actions.kans.length > 0);
+  assert.throws(() => act(kan, 0, { type: 'advance' }, NOW + 2), /自动摸切/);
 });
 
 test('riichi uses separate point sticks and pot, no opponent score deduction on tsumo', () => {

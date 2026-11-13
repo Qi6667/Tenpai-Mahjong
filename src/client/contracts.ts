@@ -10,6 +10,7 @@ export interface RoomInfo {
   revision: number;
   status: string;
   durationMinutes: number;
+  redFives: boolean;
   hostSeat: Seat;
   seat: Seat;
 }
@@ -22,11 +23,12 @@ export interface LobbyInfo {
   occupied: number;
   capacity: number;
   durationMinutes: number;
+  redFives: boolean;
   status: string;
   revision: number;
 }
 export type RoomAction =
   | GameAction
-  | { type: 'configure'; durationMinutes: number }
+  | { type: 'configure'; durationMinutes?: number; redFives?: boolean }
   | { type: 'start' }
   | { type: 'reset' };

@@ -25,7 +25,10 @@ export const normalizeTile = (tile: Tile): Tile => tile.replace('0', '5');
 export const TILE_TYPES: Tile[] = ['m', 'p', 's', 'z'].flatMap((suit) =>
   Array.from({ length: suit === 'z' ? 7 : 9 }, (_, i) => `${suit}${i + 1}`),
 );
-const rule = Majiang.rule({ 喰いタンあり: true, 赤牌: { m: 1, p: 1, s: 1 } });
+const rules = {
+  withReds: Majiang.rule({ クイタンあり: true, 赤牌: { m: 1, p: 1, s: 1 } }),
+  withoutReds: Majiang.rule({ クイタンあり: true, 赤牌: { m: 0, p: 0, s: 0 } }),
+};
 
 function requireThat(condition: unknown, message: string): asserts condition {
   if (!condition) throw new GameError(message);
@@ -41,10 +44,10 @@ function randomInt(max: number): number {
   return buffer[0]! % max;
 }
 
-function shuffledWall(): Tile[] {
+function shuffledWall(redFives: boolean): Tile[] {
   const tiles = TILE_TYPES.flatMap((tile) =>
     Array.from({ length: 4 }, (_, n) =>
-      tile[0] !== 'z' && tile[1] === '5' && n === 0 ? `${tile[0]}0` : tile,
+      redFives && tile[0] !== 'z' && tile[1] === '5' && n === 0 ? `${tile[0]}0` : tile,
     ),
   );
   for (let i = tiles.length - 1; i > 0; i--) {
@@ -125,6 +128,7 @@ export function createMatch(
   names: [string, string],
   durationMinutes: number,
   now = Date.now(),
+  options: { redFives?: boolean } = {},
 ): GameState {
   requireThat(
     Number.isFinite(durationMinutes) && durationMinutes >= 5 && durationMinutes <= 180,
@@ -132,6 +136,7 @@ export function createMatch(
   );
   const state: GameState = {
     version: 1,
+    redFives: options.redFives ?? true,
     players: [emptyPlayer(names[0]), emptyPlayer(names[1])],
     dealer: 0,
     round: 0,
@@ -171,7 +176,7 @@ function event(state: GameState, message: string) {
 }
 
 function startRound(state: GameState, now: number) {
-  const tiles = shuffledWall();
+  const tiles = shuffledWall(state.redFives ?? true);
   state.players = state.players.map((p) => emptyPlayer(p.name, p.score, p.sticks)) as [
     Player,
     Player,
@@ -338,7 +343,7 @@ export function scoreHand(state: GameState, seat: Seat): ScoreResult | null {
     hand,
     null,
     Majiang.Util.hule_param({
-      rule,
+      rule: state.redFives === false ? rules.withoutReds : rules.withReds,
       zhuangfeng: 0,
       menfeng: seat === state.dealer ? 0 : 2,
       lizhi: riichi ? p.riichiLevel : 0,
@@ -458,6 +463,23 @@ function kanDraw(state: GameState, seat: Seat) {
 export function act(state: GameState, seat: Seat, action: GameAction, now = Date.now()): GameState {
   requireThat(seat === 0 || seat === 1, '无效座位');
   const choices = available(state, seat);
+  if (action.type === 'advance') {
+    const drawnIndex = state.players[seat].drawnIndex;
+    requireThat(
+      state.phase === 'attack' &&
+        state.turn === seat &&
+        drawnIndex !== null &&
+        !choices.canTsumo &&
+        choices.kans.length === 0,
+      '只能自动摸切不能和牌或杠牌的进攻摸牌',
+    );
+    // Combine the safe discard with just the next single draw. A winning tile
+    // or legal kan always requires a separate, explicit player decision.
+    const discarded = act(state, seat, { type: 'discard', index: drawnIndex }, now);
+    return available(discarded, seat).canDraw
+      ? act(discarded, seat, { type: 'draw' }, now)
+      : discarded;
+  }
   const next = structuredClone(state);
   const player = next.players[seat];
 
@@ -479,7 +501,10 @@ export function act(state: GameState, seat: Seat, action: GameAction, now = Date
       // its identity internally so the round-end view can reveal it normally.
       const hidden = next.phase === 'attack' && choices.canTsumo;
       player.river.push({
-        tile, tsumogiri, riichi, called: false,
+        tile,
+        tsumogiri,
+        riichi,
+        called: false,
         ...(hidden ? { hidden: true } : {}),
       });
       next.lastDiscard = { seat, index: player.river.length - 1 };
@@ -675,6 +700,7 @@ export function publicView(state: GameState, seat: Seat): GameView {
   const revealed = state.phase === 'roundEnd' || state.phase === 'matchEnd';
   return structuredClone({
     me: seat,
+    redFives: state.redFives ?? true,
     players: state.players.map((player, index) => ({
       name: player.name,
       score: player.score,
@@ -683,7 +709,7 @@ export function publicView(state: GameState, seat: Seat): GameView {
       hand: index === seat || revealed ? player.hand : null,
       concealedCount: player.hand.length,
       drawnIndex: index === seat || revealed ? player.drawnIndex : null,
-      river: player.river.map(discard => {
+      river: player.river.map((discard) => {
         if (!discard.hidden) return discard;
         return !revealed && index !== seat
           ? { ...discard, tile: 'back', hidden: true }

@@ -66,6 +66,8 @@ export interface RoundResult {
 /** Internal game state. Never send this object to a browser. */
 export interface GameState {
   version: 1;
+  /** Missing on saves from before the red-five setting; those games use reds. */
+  redFives?: boolean;
   players: [Player, Player];
   dealer: Seat;
   round: number;
@@ -103,6 +105,7 @@ export type GameAction =
   | { type: 'pass' }
   | { type: 'guess'; tile: Tile }
   | { type: 'draw' }
+  | { type: 'advance' }
   | { type: 'tsumo' }
   | { type: 'next' };
 
@@ -136,6 +139,7 @@ export interface AvailableActions {
 
 export interface GameView {
   me: Seat;
+  redFives: boolean;
   players: [PlayerView, PlayerView];
   dealer: Seat;
   round: number;

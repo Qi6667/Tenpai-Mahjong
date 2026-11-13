@@ -7,20 +7,31 @@ function table() {
   let now = 1_800_000_000_000;
   const store = new MemoryStore();
   const api = createApi(store, () => now);
-  async function request(path: string, body?: unknown, token?: string) {
+  async function request(
+    path: string,
+    body?: unknown,
+    token?: string,
+    options: { cookie?: string; secure?: boolean } = {},
+  ) {
     const headers: Record<string, string> = {};
     if (token) headers.Authorization = `Bearer ${token}`;
+    if (options.cookie) headers.Cookie = options.cookie;
     const response = await api(
-      new Request(`http://test${path}`, {
+      new Request(`${options.secure ? 'https' : 'http'}://test${path}`, {
         method: body === undefined ? 'GET' : 'POST',
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
     );
-    return { status: response.status, body: (await response.json()) as any };
+    return {
+      status: response.status,
+      body: (await response.json()) as any,
+      headers: response.headers,
+    };
   }
   return {
     request,
+    store,
     advance: (ms: number) => {
       now += ms;
     },
@@ -96,10 +107,10 @@ test('stale actions are rejected and illegal moves preserve revision', async () 
   assert.equal((await request('/api/state', undefined, a.body.token)).body.room.revision, revision);
 });
 
-test('disconnected lobby seats expire; active matches abort and can be reset', async () => {
+test('resumable seats expire after the longer leases; abandoned active matches can be reset', async () => {
   const { request, advance } = table();
   const a = await request('/api/join', { name: 'a' });
-  advance(91_000);
+  advance(30 * 60_000 + 1);
   assert.equal((await request('/api/lobby')).body.occupied, 0);
   const b = await request('/api/join', { name: 'b' });
   const c = await request('/api/join', { name: 'c' });
@@ -108,7 +119,7 @@ test('disconnected lobby seats expire; active matches abort and can be reset', a
     { revision: c.body.view.room.revision, action: { type: 'start' } },
     b.body.token,
   );
-  advance(301_000);
+  advance(24 * 60 * 60_000 + 1);
   const state = await request('/api/state', undefined, b.body.token);
   assert.equal(state.body.room.status, 'aborted');
   assert.equal(state.body.room.players.length, 1);
@@ -135,4 +146,183 @@ test('name validation, bounded duration and same-origin mutations', async () => 
     }),
   );
   assert.equal(result.status, 403);
+});
+
+test('cookie session restores the same full-room seat after reopening without a bearer token', async () => {
+  const { request, advance } = table();
+  const a = await request('/api/join', { name: 'a' }, undefined, { secure: true });
+  const cookieHeader = a.headers.get('Set-Cookie')!;
+  const cookie = cookieHeader.split(';')[0]!;
+  assert.match(cookieHeader, /^tenpai_session=/);
+  for (const attribute of ['HttpOnly', 'SameSite=Lax', 'Path=/', 'Max-Age=2592000', 'Secure'])
+    assert.ok(cookieHeader.includes(attribute), attribute);
+  const b = await request('/api/join', { name: 'b' });
+  advance(5 * 60_000);
+  const restored = await request('/api/state', undefined, undefined, { cookie, secure: true });
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.room.seat, a.body.seat);
+  assert.equal(restored.body.room.players.length, 2);
+  assert.equal(
+    restored.body.room.players.find((p: any) => p.seat === b.body.seat).connected,
+    false,
+  );
+  assert.equal(restored.headers.get('Set-Cookie'), cookieHeader, 'refreshes the persistent cookie');
+  const rejoin = await request('/api/join', {}, undefined, { cookie });
+  assert.equal(rejoin.status, 200, 'a full room does not reject its existing member');
+  assert.equal(rejoin.body.token, a.body.token);
+  assert.equal(rejoin.body.seat, a.body.seat);
+  const lobby = await request('/api/lobby');
+  assert.equal(lobby.body.occupied, 2);
+  assert.equal(JSON.stringify(lobby.body).includes(a.body.token), false);
+  assert.equal(JSON.stringify(lobby.body).includes('persistent'), false);
+  const start = await request(
+    '/api/action',
+    {
+      revision: restored.body.room.revision,
+      action: { type: 'start' },
+    },
+    undefined,
+    { cookie },
+  );
+  assert.equal(start.status, 200);
+  advance(20 * 60_000);
+  const active = await request('/api/state', undefined, undefined, { cookie });
+  assert.equal(active.status, 200);
+  assert.equal(active.body.room.status, 'playing');
+  assert.deepEqual(active.body.game.players[0].hand, start.body.game.players[0].hand);
+});
+
+test('explicit leave expires the cookie and immediately frees the waiting seat', async () => {
+  const { request } = table();
+  const a = await request('/api/join', { name: 'a' });
+  assert.equal(a.headers.get('Set-Cookie')!.includes('Secure'), false, 'local HTTP remains usable');
+  const cookie = a.headers.get('Set-Cookie')!.split(';')[0]!;
+  const left = await request('/api/leave', {}, undefined, { cookie });
+  assert.equal(left.status, 200);
+  assert.match(left.headers.get('Set-Cookie')!, /tenpai_session=;/);
+  assert.match(left.headers.get('Set-Cookie')!, /Max-Age=0/);
+  assert.equal((await request('/api/lobby')).body.occupied, 0);
+  assert.equal((await request('/api/state', undefined, undefined, { cookie })).status, 401);
+  const duplicateLeave = await request('/api/leave', {}, undefined, { cookie });
+  assert.equal(duplicateLeave.status, 200);
+  assert.match(duplicateLeave.headers.get('Set-Cookie')!, /Max-Age=0/);
+});
+
+test('legacy occupied rooms keep their original expiry until authenticated recovery upgrades them', async () => {
+  const { request, advance, store } = table();
+  const a = await request('/api/join', { name: 'a' });
+  const b = await request('/api/join', { name: 'b' });
+  const saved = (await store.read())!;
+  const legacy = JSON.parse(saved.data);
+  delete legacy.redFives;
+  legacy.players.forEach((p: any) => delete p.persistent);
+  assert.equal(
+    await store.compareAndSet(saved.revision, {
+      revision: saved.revision + 1,
+      data: JSON.stringify(legacy),
+    }),
+    true,
+  );
+  const recovered = await request('/api/state', undefined, a.body.token);
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.body.room.redFives, true);
+  const upgraded = JSON.parse((await store.read())!.data);
+  assert.equal(upgraded.players[a.body.seat].persistent, true);
+  assert.equal(upgraded.players[b.body.seat].persistent, undefined);
+  advance(91_000);
+  const lobby = await request('/api/lobby');
+  assert.equal(lobby.body.occupied, 1, 'only the unrecovered legacy ghost is released');
+  assert.equal((await request('/api/state', undefined, a.body.token)).status, 200);
+});
+
+test('host independently configures red fives and duration before starting; second join preserves settings', async () => {
+  const { request } = table();
+  const a = await request('/api/join', { name: 'a', redFives: false, durationMinutes: 45 });
+  assert.equal(a.body.view.room.redFives, false);
+  assert.equal((await request('/api/lobby')).body.redFives, false);
+  const b = await request('/api/join', { name: 'b', redFives: true, durationMinutes: 5 });
+  assert.equal(b.body.view.room.redFives, false);
+  assert.equal(b.body.view.room.durationMinutes, 45);
+  let revision = b.body.view.room.revision;
+  const duration = await request(
+    '/api/action',
+    {
+      revision,
+      action: { type: 'configure', durationMinutes: 60 },
+    },
+    a.body.token,
+  );
+  assert.equal(duration.status, 200);
+  assert.equal(duration.body.room.durationMinutes, 60);
+  assert.equal(duration.body.room.redFives, false);
+  revision = duration.body.room.revision;
+  const red = await request(
+    '/api/action',
+    {
+      revision,
+      action: { type: 'configure', redFives: true },
+    },
+    a.body.token,
+  );
+  assert.equal(red.status, 200);
+  assert.equal(red.body.room.durationMinutes, 60);
+  assert.equal(red.body.room.redFives, true);
+  revision = red.body.room.revision;
+  assert.equal(
+    (
+      await request(
+        '/api/action',
+        {
+          revision,
+          action: { type: 'configure', redFives: 'false' },
+        },
+        a.body.token,
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/action',
+        {
+          revision,
+          action: { type: 'configure', redFives: false },
+        },
+        b.body.token,
+      )
+    ).status,
+    403,
+  );
+  const noReds = await request(
+    '/api/action',
+    {
+      revision,
+      action: { type: 'configure', redFives: false },
+    },
+    a.body.token,
+  );
+  const start = await request(
+    '/api/action',
+    {
+      revision: noReds.body.room.revision,
+      action: { type: 'start' },
+    },
+    a.body.token,
+  );
+  assert.equal(start.status, 200);
+  assert.equal(start.body.game.redFives, false);
+  assert.equal(
+    (
+      await request(
+        '/api/action',
+        {
+          revision: start.body.room.revision,
+          action: { type: 'configure', redFives: true },
+        },
+        a.body.token,
+      )
+    ).status,
+    403,
+  );
 });

@@ -257,13 +257,22 @@ export function Tile({
     drawn ? 'tile-drawn' : '',
     rotated ? 'tile-rotated' : '',
     muted ? 'tile-muted' : '',
+    code[1] === '0' && !back ? 'tile-red' : '',
     className,
   ]
     .filter(Boolean)
     .join(' ');
-  const content = back ? <span className="tile-back-mark">天</span> : <TileFace code={code} />;
+  const content = back ? (
+    <span className="tile-back-mark" />
+  ) : (
+    <>
+      <TileFace code={code} />
+      {code[1] === '0' && <span className="tile-red-label">赤</span>}
+    </>
+  );
   return onClick ? (
     <button
+      type="button"
       className={classes}
       style={style}
       onClick={onClick}

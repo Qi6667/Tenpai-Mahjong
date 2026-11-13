@@ -7,10 +7,13 @@ interface Occupant {
   name: string;
   seat: Seat;
   joinedAt: number;
+  /** New resumable sessions have longer leases; old abandoned seats expire promptly. */
+  persistent?: boolean;
 }
 interface Room {
   players: (Occupant | null)[];
   durationMinutes: number;
+  redFives: boolean;
   hostSeat: Seat;
   game: GameState | null;
   aborted: boolean;
@@ -26,6 +29,7 @@ class HttpError extends Error {
 const emptyRoom = (): Room => ({
   players: [null, null],
   durationMinutes: 30,
+  redFives: true,
   hostSeat: 0,
   game: null,
   aborted: false,
@@ -35,8 +39,35 @@ const json = (value: unknown, status = 200) =>
     status,
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   });
-const tokenOf = (request: Request) =>
-  request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? '';
+const SESSION_COOKIE = 'tenpai_session';
+const tokenOf = (request: Request) => {
+  const bearer = request.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (bearer) return bearer;
+  const cookie = request.headers
+    .get('Cookie')
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${SESSION_COOKIE}=`));
+  if (!cookie) return '';
+  try {
+    return decodeURIComponent(cookie.slice(SESSION_COOKIE.length + 1));
+  } catch {
+    return '';
+  }
+};
+function sessionResponse(value: unknown, request: Request, token: string, clear = false) {
+  const response = json(value);
+  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
+  response.headers.set(
+    'Set-Cookie',
+    `${SESSION_COOKIE}=${clear ? '' : encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${clear ? 0 : 30 * 24 * 60 * 60}${secure}`,
+  );
+  return response;
+}
+const redFivesOf = (value: unknown) => {
+  if (typeof value !== 'boolean') throw new HttpError(400, '赤五设置应为开启或关闭。');
+  return value;
+};
 const durationOf = (value: unknown) => {
   if (!Number.isInteger(value) || Number(value) < 5 || Number(value) > 180) {
     throw new HttpError(400, '总限时应为 5–180 分钟的整数。');
@@ -47,8 +78,11 @@ const durationOf = (value: unknown) => {
 export function createApi(store: RoomStore, clock = Date.now) {
   async function load() {
     const row = await store.read();
+    const room = row ? (JSON.parse(row.data) as Room) : emptyRoom();
+    // Existing published rooms predate the optional rule; preserve their reds.
+    room.redFives ??= true;
     return {
-      room: row ? (JSON.parse(row.data) as Room) : emptyRoom(),
+      room,
       revision: row?.revision ?? null,
     };
   }
@@ -77,6 +111,7 @@ export function createApi(store: RoomStore, clock = Date.now) {
         revision: revision ?? 0,
         status: room.aborted ? 'aborted' : room.game ? 'playing' : 'waiting',
         durationMinutes: room.durationMinutes,
+        redFives: room.redFives,
         hostSeat: room.hostSeat,
         seat,
       },
@@ -91,7 +126,14 @@ export function createApi(store: RoomStore, clock = Date.now) {
     for (const player of room.players) {
       if (!player) continue;
       const seen = (await store.lastSeen(player.token)) ?? player.joinedAt;
-      const timeout = room.game && !room.aborted ? 300_000 : 90_000;
+      const active = room.game && !room.aborted;
+      const timeout = player.persistent
+        ? active
+          ? 24 * 60 * 60_000
+          : 30 * 60_000
+        : active
+          ? 300_000
+          : 90_000;
       if (clock() - seen > timeout) {
         room.players[player.seat] = null;
         removed.push(player.token);
@@ -126,7 +168,20 @@ export function createApi(store: RoomStore, clock = Date.now) {
       // A returning player refreshes its own lease before vacancy checks.
       if (token) {
         const current = await load();
-        if (current.room.players.some((p) => p?.token === token)) await store.touch(token, clock());
+        const returning = current.room.players.find((p) => p?.token === token);
+        if (returning) {
+          await store.touch(token, clock());
+          // Upgrade existing authenticated seats once without clearing their
+          // game. Unclaimed legacy ghost seats keep their original short lease.
+          if (
+            !returning.persistent &&
+            ((url.pathname === '/api/state' && request.method === 'GET') ||
+              (url.pathname === '/api/join' && request.method === 'POST'))
+          ) {
+            returning.persistent = true;
+            await save(current.room, current.revision);
+          }
+        }
       }
       await expire();
       const { room, revision } = await load();
@@ -137,6 +192,7 @@ export function createApi(store: RoomStore, clock = Date.now) {
           occupied: listed.length,
           capacity: 2,
           durationMinutes: room.durationMinutes,
+          redFives: room.redFives,
           status: room.aborted ? 'aborted' : room.game ? 'playing' : 'waiting',
           revision: revision ?? 0,
         });
@@ -156,11 +212,15 @@ export function createApi(store: RoomStore, clock = Date.now) {
       if (url.pathname === '/api/join' && request.method === 'POST') {
         const existing = room.players.find((p) => p?.token === token);
         if (existing)
-          return json({
+          return sessionResponse(
+            {
+              token,
+              seat: existing.seat,
+              view: await view(room, revision, existing.seat),
+            },
+            request,
             token,
-            seat: existing.seat,
-            view: await view(room, revision, existing.seat),
-          });
+          );
         if (room.players.every(Boolean) || room.game || room.aborted)
           throw new HttpError(409, '房间已满或对局尚未结束，请稍后再尝试。');
         const name = typeof body.name === 'string' ? body.name.trim().slice(0, 16) : '';
@@ -168,19 +228,28 @@ export function createApi(store: RoomStore, clock = Date.now) {
         const seat = room.players.findIndex((p) => !p) as Seat;
         if (!room.players.some(Boolean)) {
           room.durationMinutes = durationOf(body.durationMinutes ?? 30);
+          room.redFives = redFivesOf(body.redFives ?? true);
           room.hostSeat = seat;
         }
         const newToken = crypto.randomUUID();
-        room.players[seat] = { token: newToken, seat, name, joinedAt: clock() };
+        room.players[seat] = { token: newToken, seat, name, joinedAt: clock(), persistent: true };
         const next = await save(room, revision);
         await store.touch(newToken, clock());
-        return json({ token: newToken, seat, view: await view(room, next, seat) });
+        return sessionResponse(
+          { token: newToken, seat, view: await view(room, next, seat) },
+          request,
+          newToken,
+        );
       }
       const player = room.players.find((p) => p?.token === token);
-      if (!player) throw new HttpError(401, '座位已释放，请重新进入房间。');
+      if (!player) {
+        if (url.pathname === '/api/leave' && request.method === 'POST')
+          return sessionResponse({ ok: true }, request, '', true);
+        throw new HttpError(401, '座位已释放，请重新进入房间。');
+      }
       const seat = player.seat;
       if (url.pathname === '/api/state' && request.method === 'GET')
-        return json(await view(room, revision, seat));
+        return sessionResponse(await view(room, revision, seat), request, token);
       if (url.pathname === '/api/leave' && request.method === 'POST') {
         room.players[seat] = null;
         const other = room.players.find((p) => p !== null);
@@ -191,7 +260,7 @@ export function createApi(store: RoomStore, clock = Date.now) {
         }
         await save(room, revision);
         await store.forget(token);
-        return json({ ok: true });
+        return sessionResponse({ ok: true }, request, '', true);
       }
       if (url.pathname === '/api/action' && request.method === 'POST') {
         if (body.revision !== revision) throw new HttpError(409, '牌桌已更新，正在同步最新状态。');
@@ -206,8 +275,10 @@ export function createApi(store: RoomStore, clock = Date.now) {
           room.aborted = false;
         } else if (action.type === 'configure') {
           if (room.game || seat !== room.hostSeat)
-            throw new HttpError(403, '由房主在开局前设置总限时。');
-          room.durationMinutes = durationOf(action.durationMinutes);
+            throw new HttpError(403, '由房主在开局前设置比赛规则。');
+          if (action.durationMinutes !== undefined)
+            room.durationMinutes = durationOf(action.durationMinutes);
+          if (action.redFives !== undefined) room.redFives = redFivesOf(action.redFives);
         } else if (action.type === 'start') {
           if (seat !== room.hostSeat) throw new HttpError(403, '请等待房主开始。');
           if (room.game || room.aborted || !room.players.every(Boolean))
@@ -216,6 +287,7 @@ export function createApi(store: RoomStore, clock = Date.now) {
             [room.players[0]!.name, room.players[1]!.name],
             room.durationMinutes,
             clock(),
+            { redFives: room.redFives },
           );
         } else {
           if (!room.game || room.aborted) throw new HttpError(400, '牌局尚未开始或已经中止。');

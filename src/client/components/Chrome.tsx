@@ -1,17 +1,3 @@
-export function Brand({ light = false, onClick }: { light?: boolean; onClick?: () => void }) {
-  return (
-    <button
-      className={`brand ${light ? 'brand-light' : ''}`}
-      onClick={onClick}
-      aria-label="天听首页"
-    >
-      <span className="brand-seal">天</span>
-      <span className="brand-word">
-        天听<small>TENPAI CLUB</small>
-      </span>
-    </button>
-  );
-}
 export function Icon({
   name,
 }: {
@@ -77,8 +63,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
         <button className="icon-button modal-close" onClick={onClose} aria-label="关闭规则">
           <Icon name="close" />
         </button>
-        <span className="eyebrow">HOW TO PLAY</span>
-        <h2 id="rules-title">两个人，一场读心。</h2>
+        <h2 id="rules-title">双人麻将规则</h2>
         <ol className="rules-list">
           <li>
             <b>先听的人，成为进攻方</b>
@@ -102,15 +87,15 @@ export function Rules({ onClose }: { onClose: () => void }) {
           <li>
             <b>限时之内，得分高者胜</b>
             <p>
-              房主选择总时长；时间结束时，已掷骰开局的一局继续打完。点数相同则平局。断线后用当前页面恢复，离席会结束当前对局。
+              房主选择总时长与有赤或无赤；有赤时五万、五筒、五索各有一张赤牌。时间结束时，已掷骰开局的一局继续打完。点数相同则平局。
             </p>
           </li>
         </ol>
         <p className="rules-footnote">
-          当前开放双人联机模式。过五关与人机模式正在筹备。牌桌操作以服务端判定为准；具体可选规则见项目规则说明。
+          关闭页面不会主动离席。在座位保留时间内重新打开同一链接，可自动回到原座位。点击「离席」会释放座位并结束当前对局。
         </p>
         <button className="button button-primary" onClick={onClose}>
-          准备入座 <Icon name="arrow" />
+          关闭
         </button>
       </section>
     </div>
