@@ -2,10 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Snapshot, LobbyInfo, RoomAction } from './contracts';
 import { api, ApiError } from './api';
 import { Icon, Rules } from './components/Chrome';
+import { YakuGuide } from './components/YakuGuide';
 import { Lobby } from './views/Lobby';
 import { WaitingRoom } from './views/WaitingRoom';
 import { Table } from './views/Table';
+import { ReplayBrowser } from './views/ReplayBrowser';
 import { playTileSound, speakCall } from './audio';
+import type { FourMode } from '../game/four/types';
+import { FourShell } from './FourShell';
+import './header-controls.css';
+import './ink-art.css';
 
 const SESSION_KEY = 'tenpai.session';
 type SessionStatus = 'restoring' | 'lobby' | 'joined';
@@ -37,7 +43,32 @@ function readCredential(): string | null {
   }
 }
 
+const FOUR_MODES = new Set<string>(['standard', 'team', 'challenge']);
+
 export function App() {
+  const [mode, setMode] = useState<FourMode | null>(() => {
+    const linked = new URLSearchParams(window.location.search).get('mode');
+    const saved = localStorage.getItem('tenpai.active-mode');
+    const initial = linked ?? saved;
+    return initial && FOUR_MODES.has(initial) ? (initial as FourMode) : null;
+  });
+  const chooseMode = (next: FourMode | null) => {
+    if (next) localStorage.setItem('tenpai.active-mode', next);
+    else localStorage.removeItem('tenpai.active-mode');
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set('mode', next);
+    else url.searchParams.delete('mode');
+    window.history.replaceState(null, '', url);
+    setMode(next);
+  };
+  return mode ? (
+    <FourShell key={mode} mode={mode} onLeave={() => chooseMode(null)} />
+  ) : (
+    <DuelApp onChooseFour={chooseMode} />
+  );
+}
+
+function DuelApp({ onChooseFour }: { onChooseFour: (mode: FourMode) => void }) {
   const [initialCredential] = useState(readCredential);
   const credentialRef = useRef(initialCredential);
   const [status, setStatus] = useState<SessionStatus>('restoring');
@@ -54,10 +85,13 @@ export function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [rules, setRules] = useState(false);
+  const [yaku, setYaku] = useState(false);
+  const [replaysOpen, setReplaysOpen] = useState(false);
+  const closeReplays = useCallback(() => setReplaysOpen(false), []);
   const [now, setNow] = useState(Date.now());
   const [online, setOnline] = useState(true);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  // A generation invalidates all earlier responses after a join, leave, or cross-tab change.
+  // A generation invalidates earlier responses when an operation or cross-tab change begins.
   const generationRef = useRef(0);
   const [pollGeneration, setPollGeneration] = useState(0);
   const invalidateRequests = useCallback(() => {
@@ -73,7 +107,8 @@ export function App() {
     setSnapshot(null);
   }, []);
   const updateSnapshot = useCallback((value: Snapshot) => {
-    if (snapshotRef.current && snapshotRef.current.room.revision > value.room.revision) return;
+    const previous = snapshotRef.current;
+    if (previous && previous.room.revision > value.room.revision) return;
     snapshotRef.current = value;
     setSnapshot(value);
   }, []);
@@ -141,6 +176,8 @@ export function App() {
     }
     async function refresh() {
       try {
+        // The action response supplies the next snapshot; polling must not race that request.
+        if (operationRef.current) return;
         if (statusRef.current === 'lobby') {
           const data = await api<LobbyInfo>('lobby', null, undefined, controller.signal);
           if (isCurrent()) setLobby(data);
@@ -153,7 +190,13 @@ export function App() {
         if (isCurrent())
           timer = window.setTimeout(
             () => void refresh(),
-            statusRef.current === 'lobby' ? 3000 : 1000,
+            document.hidden
+              ? 1500
+              : statusRef.current === 'lobby'
+                ? 3000
+                : snapshotRef.current?.game && snapshotRef.current.room.status !== 'aborted'
+                  ? 350
+                  : 1000,
           );
       }
     }
@@ -174,7 +217,7 @@ export function App() {
       invalidateRequests();
     };
     const refreshOnFocus = () => {
-      // A focus event must not discard the successful response to an in-flight join or leave.
+      // A focus event must not discard the successful response to an in-flight operation.
       if (operationRef.current) return;
       if (statusRef.current === 'lobby') changeStatus('restoring');
       invalidateRequests();
@@ -191,6 +234,7 @@ export function App() {
     if (operationRef.current) return null;
     const operation = {};
     operationRef.current = operation;
+    invalidateRequests();
     setPending(true);
     setError('');
     return operation;
@@ -208,7 +252,7 @@ export function App() {
       const data = await api<JoinResponse>('join', credentialRef.current, {
         name: name.trim() || '无名雀客',
         durationMinutes: 30,
-        redFives: true,
+        targetScore: 30000,
       });
       if (generationRef.current !== generation) return;
       credentialRef.current = data.token;
@@ -228,6 +272,8 @@ export function App() {
       if (statusRef.current !== 'joined' || !snapshotRef.current || operationRef.current) return;
       const operation = {};
       operationRef.current = operation;
+      // Invalidate synchronously, before a prior poll can replace the local discard preview.
+      invalidateRequests();
       setPending(true);
       setError('');
       const generation = generationRef.current;
@@ -246,7 +292,9 @@ export function App() {
         if (generationRef.current !== generation) return;
         updateSnapshot(getSnapshot(data));
         setNow(Date.now());
-        playTileSound(sound);
+        // Table sounds manual discards; OpponentHand sounds the opponent's landing animation.
+        // Advance always discards the current attack tile before drawing the next one.
+        if (action.type === 'advance') playTileSound(sound);
         if (callOption)
           speakCall(
             callOption.type === 'chi' ? 'chi' : callOption.type === 'pon' ? 'pon' : 'kan',
@@ -318,37 +366,65 @@ export function App() {
   };
   const inRoom = status === 'joined' && snapshot !== null;
   const playing = inRoom && snapshot.game !== null && snapshot.room.status !== 'aborted';
+  const canBrowseReplays = status === 'lobby';
+  useEffect(() => {
+    if (!canBrowseReplays) setReplaysOpen(false);
+  }, [canBrowseReplays]);
+  const playerName = inRoom
+    ? (snapshot.game?.players[snapshot.room.seat].name ??
+      snapshot.room.players.find((player) => player.seat === snapshot.room.seat)?.name ??
+      name)
+    : name;
   return (
     <div className={'app' + (inRoom ? ' app-room' : '') + (playing ? ' app-playing' : '')}>
       <header className="site-header">
-        <span className="header-room-label">
-          {inRoom
-            ? '双人麻将 · 1 号房 · ' + (snapshot.room.redFives === false ? '无赤' : '有赤')
-            : '麻将房间'}
-        </span>
+        {inRoom ? (
+          <span className="header-player-name">{playerName}</span>
+        ) : (
+          <label className="header-nickname" htmlFor="player-nickname">
+            <span>称呼</span>
+            <input
+              id="player-nickname"
+              value={name}
+              maxLength={16}
+              autoComplete="nickname"
+              placeholder="你的称呼"
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+        )}
         <nav aria-label="房间操作">
+          {canBrowseReplays && (
+            <button className="header-link" onClick={() => setReplaysOpen(true)}>
+              牌谱
+            </button>
+          )}
           <button className="header-link" onClick={() => setRules(true)}>
             规则
           </button>
+          <button className="header-link header-yaku" onClick={() => setYaku(true)}>
+            役种
+          </button>
           <button
-            className="icon-button"
+            className="header-link header-volume"
             onClick={() => {
               setSound(!sound);
-              playTileSound(!sound);
             }}
-            aria-label={sound ? '关闭音效' : '开启音效'}
-            title="浏览器合成音效与日语语音（真人配音待接入）"
+            aria-label={sound ? '音量：已开启，点击关闭' : '音量：已关闭，点击开启'}
+            aria-pressed={sound}
+            title={sound ? '音量已开启' : '音量已关闭'}
           >
-            <Icon name={sound ? 'sound' : 'mute'} />
+            音量
           </button>
           {inRoom && (
             <>
               <button
-                className="icon-button"
+                className="header-link"
                 onClick={() => void share()}
-                aria-label="复制邀请链接"
+                aria-label="分享"
+                title="复制邀请链接"
               >
-                <Icon name="share" />
+                分享
               </button>
               <button className="header-link leave-link" onClick={() => setConfirmLeave(true)}>
                 离席
@@ -378,19 +454,31 @@ export function App() {
       ) : inRoom ? (
         snapshot.room.status === 'aborted' ? (
           <main className="waiting-main abort-main">
-            <h1>本场对局已中止</h1>
-            <p>一位玩家已离席或座位保留时间已过。</p>
-            {snapshot.room.hostSeat === snapshot.room.seat ? (
+            <h1>{snapshot.room.forfeit ? '本场对局已结束' : '本场对局已中止'}</h1>
+            <p>
+              {snapshot.room.forfeit && snapshot.game
+                ? `${snapshot.game.players[snapshot.room.forfeit.loser].name} 离席，本场判负。${snapshot.room.forfeit.winner === null ? '' : `${snapshot.game.players[snapshot.room.forfeit.winner].name} 获胜。`}`
+                : '一位玩家已离席或座位保留时间已过。'}
+            </p>
+            <div>
+              <button
+                className="button button-outline"
+                disabled={pending}
+                onClick={() => void leave()}
+              >
+                返回界面
+              </button>
               <button
                 className="button button-primary"
-                disabled={pending}
+                disabled={pending || snapshot.room.hostSeat !== snapshot.room.seat}
+                title={
+                  snapshot.room.hostSeat !== snapshot.room.seat ? '等待房主重新开局' : undefined
+                }
                 onClick={() => void action({ type: 'reset' })}
               >
-                重新开放房间
+                重新开局
               </button>
-            ) : (
-              <p>等待房主重新开放房间，或点击「离席」。</p>
-            )}
+            </div>
           </main>
         ) : snapshot.game ? (
           <Table
@@ -400,6 +488,7 @@ export function App() {
             pending={pending}
             now={now}
             sound={sound}
+            onReturn={() => void leave()}
           />
         ) : (
           <WaitingRoom
@@ -413,12 +502,16 @@ export function App() {
         <Lobby
           lobby={lobby}
           name={name}
-          setName={setName}
           onJoin={() => void join()}
           joining={pending}
+          onChooseMode={onChooseFour}
         />
       )}
       {rules && <Rules onClose={() => setRules(false)} />}
+      {yaku && <YakuGuide onClose={() => setYaku(false)} />}
+      {replaysOpen && canBrowseReplays && (
+        <ReplayBrowser onClose={closeReplays} viewerName={playerName} />
+      )}
       {confirmLeave && (
         <div className="modal-backdrop">
           <section
@@ -429,8 +522,8 @@ export function App() {
           >
             <h2 id="leave-title">确认离席？</h2>
             <p>
-              {snapshot?.game
-                ? '离席会结束当前对局并释放座位。只想暂时离开时，直接关闭页面即可。'
+              {snapshot?.game && snapshot.game.phase !== 'matchEnd' && !snapshot.room.forfeit
+                ? '对局中离席将判负，已完成各局的牌谱会保留。只想暂时离开时，直接关闭页面即可。'
                 : '离席会释放座位。直接关闭页面后，仍可打开链接回到原座位。'}
             </p>
             <div>

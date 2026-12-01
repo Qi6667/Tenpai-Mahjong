@@ -1,0 +1,11 @@
+Generated with built-in image_gen, transparent background.
+Style/layout reference: user-supplied codex-clipboard-608d2671-1188-4ab9-89d6-6b6a3137a574.png.
+Final actual prompt:
+
+Use case: logo-brand.
+Asset type: a transparent Chinese handwritten wordmark for the top-right of a dark-green mahjong homepage.
+The attached image is a STYLE AND LAYOUT REFERENCE only. Re-create its relaxed, natural handwritten brush lettering, with the exact same six simplified Chinese characters, but render only the letters in a single PALE GOLD YELLOW color (#e5d29b) on a genuinely transparent background.
+Exact text: the large title is "天听". Below and to the right, the smaller subtitle is "友人麻将". Spell exactly 天 听 / 友 人 麻 将; preserve every character accurately.
+Style: casual flowing Chinese brush handwriting, light and expressive, with naturally varying stroke widths, graceful long sweeps and a few imperfect human turns. It should feel written spontaneously by hand, like the reference, rather than typeset, geometrically aligned, rotated font glyphs, heavy formal calligraphy, or a neat Song/Ming typeface. The big 天 is taller and freer on the left; the 听 has its own slightly higher, looser placement. The four smaller subtitle characters form a lively handwritten line under the right half of the title. Use subtle variations in glyph sizes and baselines; no rigid grid.
+Composition: horizontal wordmark about 2.4:1 aspect ratio, tightly and comfortably framed with modest transparent breathing room; do not add large blank margins. The title is prominent and the subtitle appreciably smaller. No text other than exactly "天听" and "友人麻将".
+Constraints: ONLY pale-gold handwritten strokes, preserve alpha transparency between all strokes and outside the lettering. Do not reproduce the reference's paper, watercolor scenery, green color, texture, background, shadows, stamps, seals, icons, ornamental flourishes, framing or watermark. Flat pale gold color with antialiased alpha edges, no gradients, no white border, no glow.

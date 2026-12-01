@@ -1,87 +1,74 @@
 import type { LobbyInfo } from '../contracts';
+import type { FourMode } from '../../game/four/types';
+import './lobby-art.css';
+
+function EntryArrow() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4 12h15m-6-6 6 6-6 6" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
 
 export function Lobby({
   lobby,
   name,
-  setName,
   onJoin,
   joining,
+  onChooseMode,
 }: {
   lobby: LobbyInfo | null;
   name: string;
-  setName: (name: string) => void;
   onJoin: () => void;
   joining: boolean;
+  onChooseMode: (mode: FourMode) => void;
 }) {
   const full = (lobby?.occupied ?? 0) >= 2;
   const roomUnavailable = full || lobby?.status === 'playing' || lobby?.status === 'aborted';
+  const modes = [
+    { id: 'standard', name: '常规麻将', description: '四人对局' },
+    { id: 'team', name: '组队麻将', description: '团队对抗' },
+    { id: 'duel', name: '双人麻将', description: '猜测听口' },
+    { id: 'challenge', name: '闯关麻将', description: '四人过五关' },
+  ] as const;
   return (
-    <main className="lobby-main">
-      <section className="room-entry">
-        <div className="room-entry-title">
-          <h1>选择模式</h1>
-        </div>
-        <form
-          className="room-entry-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!roomUnavailable && !joining) onJoin();
-          }}
-        >
-          <label className="nickname-field" htmlFor="nickname">
-            <span>称呼</span>
-            <input
-              id="nickname"
-              value={name}
-              maxLength={16}
-              autoComplete="nickname"
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <div className="mode-list">
-            <section className="mode-row mode-row-active" aria-labelledby="duel-mode">
-              <div className="mode-name">
-                <h2 id="duel-mode">双人麻将</h2>
-                <span className="mode-description">联机 · 1 号房</span>
-              </div>
-              <span className="mode-status">
-                {roomUnavailable
-                  ? '房间已满或对局进行中，请稍后再试'
-                  : lobby?.occupied
-                    ? (lobby.players[0]?.name ?? '一位玩家') + ' 等待中'
-                    : '空闲'}{' '}
-                · {lobby?.occupied ?? 0}/2
-              </span>
-              <button
-                className="button button-primary"
-                type="submit"
-                disabled={joining || roomUnavailable || !name.trim()}
-              >
-                {joining ? '正在进入…' : roomUnavailable ? '暂时无法加入' : '进入房间'}
-              </button>
-            </section>
-            <section className="mode-row" aria-labelledby="gates-mode">
-              <div className="mode-name">
-                <h2 id="gates-mode">过五关麻将</h2>
-                <span className="mode-description">四人联机</span>
-              </div>
-              <span className="mode-status">尚未开放</span>
-              <button className="button button-outline" type="button" disabled>
-                未开放
-              </button>
-            </section>
-            <section className="mode-row" aria-labelledby="solo-mode">
-              <div className="mode-name">
-                <h2 id="solo-mode">双人人机</h2>
-                <span className="mode-description">单人练习</span>
-              </div>
-              <span className="mode-status">尚未开放</span>
-              <button className="button button-outline" type="button" disabled>
-                未开放
-              </button>
-            </section>
-          </div>
-        </form>
+    <main className="lobby-main lobby-art-main">
+      <figure className="lobby-scene" aria-hidden="true">
+        <img
+          className="ink-line-art"
+          src="/art/lobby-scattered-tiles.webp"
+          alt=""
+          width="1254"
+          height="1254"
+        />
+      </figure>
+      <h1 className="lobby-wordmark">
+        <img src="/art/tianting-wordmark-v2.webp" alt="天听 · 友人麻将" width="1875" height="839" />
+      </h1>
+      <section className="lobby-mode-menu" aria-label="选择麻将模式">
+        {modes.map((mode) => (
+          <section
+            key={mode.id}
+            className="lobby-mode lobby-mode-open"
+            aria-labelledby={`${mode.id}-mode`}
+          >
+            <div className="lobby-mode-copy">
+              <h2 id={`${mode.id}-mode`}>{mode.name}</h2>
+              <small>{mode.description}</small>
+            </div>
+            <button
+              className="lobby-seat-button"
+              type="button"
+              title={!name.trim() ? '请先在左上填写称呼' : undefined}
+              aria-label={`${mode.name}入座`}
+              disabled={joining || !name.trim() || (mode.id === 'duel' && roomUnavailable)}
+              onClick={() => (mode.id === 'duel' ? onJoin() : onChooseMode(mode.id))}
+            >
+              <span>{mode.id === 'duel' && joining ? '入座中…' : '入座'}</span>
+              <EntryArrow />
+            </button>
+          </section>
+        ))}
       </section>
     </main>
   );

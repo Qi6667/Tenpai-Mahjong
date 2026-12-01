@@ -1,0 +1,31 @@
+:root {
+  --team-deep-green: #153f32;
+  --team-light-green: #50785e;
+}
+.point-stick {
+  display: block;
+  width: 43px;
+  height: auto;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 1px 1px #0005);
+}
+.point-counters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+}
+.point-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  color: #e6e9db;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px), (max-height: 600px) {
+  .point-stick { width: 33px; }
+  .point-counters { gap: 4px 8px; }
+  .point-counter { gap: 4px; font-size: 9px; }
+}

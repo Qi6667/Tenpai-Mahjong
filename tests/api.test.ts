@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { createApi } from '../src/server/api';
 import { MemoryStore } from '../src/server/store';
 
@@ -189,7 +190,13 @@ test('cookie session restores the same full-room seat after reopening without a 
   const active = await request('/api/state', undefined, undefined, { cookie });
   assert.equal(active.status, 200);
   assert.equal(active.body.room.status, 'playing');
-  assert.deepEqual(active.body.game.players[0].hand, start.body.game.players[0].hand);
+  assert.deepEqual(active.body.game.players[0].hand, start.body.game.players[0].hand.slice(0, 13));
+  assert.equal(
+    active.body.game.players[0].river.length,
+    1,
+    'seat restoration also settles its expired discard',
+  );
+  assert.equal(active.body.game.players[0].river[0].tile, start.body.game.players[0].hand[13]);
 });
 
 test('explicit leave expires the cookie and immediately frees the waiting seat', async () => {
@@ -325,4 +332,591 @@ test('host independently configures red fives and duration before starting; seco
     ).status,
     403,
   );
+});
+
+test('API rejects forged yakuless tenpai declarations without committing a move', async () => {
+  const { request, store } = table();
+  const a = await request('/api/join', { name: 'a' });
+  const b = await request('/api/join', { name: 'b' });
+  await request(
+    '/api/action',
+    {
+      revision: b.body.view.room.revision,
+      action: { type: 'start' },
+    },
+    a.body.token,
+  );
+  const saved = (await store.read())!;
+  const room = JSON.parse(saved.data);
+  room.game.firstCycle = false;
+  room.game.dora = ['p4'];
+  room.game.players[0].hand = ['p1', 'p2', 'p3', 'p0', 'p5', 's4', 's5', 's6', 's6', 's7', 'z2'];
+  room.game.players[0].drawnIndex = 10;
+  room.game.players[0].melds = [
+    {
+      type: 'chi',
+      tiles: ['m1', 'm2', 'm3'],
+      from: 1,
+      calledTile: 'm1',
+      notation: 'm1-23',
+    },
+  ];
+  const revision = saved.revision + 1;
+  assert.equal(
+    await store.compareAndSet(saved.revision, { revision, data: JSON.stringify(room) }),
+    true,
+  );
+  const view = await request('/api/state', undefined, a.body.token);
+  assert.equal(view.body.game.actions.tenpaiIndices.includes(10), false);
+  const rejected = await request(
+    '/api/action',
+    {
+      revision,
+      action: { type: 'discard', index: 10, declare: 'tenpai' },
+    },
+    a.body.token,
+  );
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.body.error, /有效役/);
+  assert.equal((await store.read())!.revision, revision);
+  assert.deepEqual(JSON.parse((await store.read())!.data).game, room.game);
+  const ordinary = await request(
+    '/api/action',
+    {
+      revision,
+      action: { type: 'discard', index: 10 },
+    },
+    a.body.token,
+  );
+  assert.equal(ordinary.status, 200);
+});
+
+test('only the following dealer may start a round through the API after draws and either winner', async () => {
+  for (const winner of [null, 0, 1]) {
+    const { request, store } = table();
+    const a = await request('/api/join', { name: 'a' });
+    const b = await request('/api/join', { name: 'b' });
+    const tokens = [a.body.token, b.body.token];
+    await request(
+      '/api/action',
+      {
+        revision: b.body.view.room.revision,
+        action: { type: 'start' },
+      },
+      a.body.token,
+    );
+    const saved = (await store.read())!;
+    const room = JSON.parse(saved.data);
+    room.game.phase = 'roundEnd';
+    room.game.discardDeadline = null;
+    room.game.result = {
+      reason: winner === null ? 'guess' : 'tsumo',
+      winner,
+      message: '本局结束',
+      score: null,
+      winningTile: null,
+      waits: [],
+    };
+    const revision = saved.revision + 1;
+    assert.equal(
+      await store.compareAndSet(saved.revision, { revision, data: JSON.stringify(room) }),
+      true,
+    );
+    const expectedDealer = winner ?? 0;
+    const other = 1 - expectedDealer;
+    for (const seat of [0, 1]) {
+      const view = await request('/api/state', undefined, tokens[seat]);
+      assert.equal(view.body.game.nextDealer, expectedDealer);
+      assert.equal(view.body.game.actions.canNext, seat === expectedDealer);
+    }
+    const rejected = await request(
+      '/api/action',
+      {
+        revision,
+        action: { type: 'next' },
+      },
+      tokens[other],
+    );
+    assert.equal(rejected.status, 400);
+    assert.match(rejected.body.error, /下一局庄家/);
+    assert.equal((await store.read())!.revision, revision);
+    const started = await request(
+      '/api/action',
+      {
+        revision,
+        action: { type: 'next' },
+      },
+      tokens[expectedDealer],
+    );
+    assert.equal(started.status, 200);
+    assert.equal(started.body.game.dealer, expectedDealer);
+    assert.equal(started.body.game.turn, expectedDealer);
+    assert.equal(started.body.game.round, room.game.round + 1);
+  }
+});
+
+test('host target score is bounded, independent of duration, and fixed during play', async () => {
+  const { request } = table();
+  assert.equal((await request('/api/join', { name: 'x', targetScore: 999 })).status, 400);
+  assert.equal((await request('/api/join', { name: 'x', targetScore: null })).status, 400);
+  const a = await request('/api/join', { name: 'a', durationMinutes: 45, targetScore: 42000 });
+  const b = await request('/api/join', { name: 'b', targetScore: 8000 });
+  assert.equal(b.body.view.room.targetScore, 42000);
+  const configure = await request(
+    '/api/action',
+    {
+      revision: b.body.view.room.revision,
+      action: { type: 'configure', targetScore: 50000 },
+    },
+    a.body.token,
+  );
+  assert.equal(configure.body.room.targetScore, 50000);
+  assert.equal(configure.body.room.durationMinutes, 45);
+  for (const targetScore of [1000.5, 1000001, '30000', null]) {
+    const invalid = await request(
+      '/api/action',
+      {
+        revision: configure.body.room.revision,
+        action: { type: 'configure', targetScore },
+      },
+      a.body.token,
+    );
+    assert.equal(invalid.status, 400);
+  }
+  const started = await request(
+    '/api/action',
+    {
+      revision: configure.body.room.revision,
+      action: { type: 'start' },
+    },
+    a.body.token,
+  );
+  assert.equal(started.body.game.targetScore, 50000);
+  assert.equal(
+    (
+      await request(
+        '/api/action',
+        {
+          revision: started.body.room.revision,
+          action: { type: 'configure', targetScore: 1000 },
+        },
+        a.body.token,
+      )
+    ).status,
+    403,
+  );
+});
+
+test('active replay secrets stay private; completed matches atomically retain full compressed replays', async () => {
+  const { request, store, advance } = table();
+  const a = await request('/api/join', { name: 'a' });
+  const b = await request('/api/join', { name: 'b' });
+  const started = await request(
+    '/api/action',
+    {
+      revision: b.body.view.room.revision,
+      action: { type: 'start' },
+    },
+    a.body.token,
+  );
+  assert.deepEqual((await request('/api/replays')).body.matches, []);
+  const state = (await request('/api/state', undefined, b.body.token)).body;
+  for (const key of ['archives', 'compressed', 'replay', 'wallOrder', 'dealOrder', 'deadWall'])
+    assert.equal(JSON.stringify(state).includes(`"${key}"`), false);
+  const saved = (await store.read())!;
+  const room = JSON.parse(saved.data);
+  const initial = structuredClone(room.game.replay[0].initial);
+  room.game.players.forEach((player: any) => {
+    player.draws = 18;
+  });
+  assert.equal(
+    await store.compareAndSet(saved.revision, {
+      revision: saved.revision + 1,
+      data: JSON.stringify(room),
+    }),
+    true,
+  );
+  advance(31 * 60_000);
+  const lateAction = await request(
+    '/api/action',
+    {
+      revision: saved.revision + 1,
+      action: { type: 'discard', index: started.body.game.players[0].drawnIndex },
+    },
+    a.body.token,
+  );
+  assert.equal(
+    lateAction.status,
+    409,
+    'the expired discard is committed before the old action is rejected',
+  );
+  const ended = await request('/api/state', undefined, a.body.token);
+  assert.equal(ended.status, 200);
+  assert.equal(ended.body.game.phase, 'matchEnd');
+  const persisted = JSON.parse((await store.read())!.data);
+  assert.equal(persisted.archives.length, 1);
+  assert.equal(typeof persisted.archives[0].compressed, 'string');
+  assert.equal('rounds' in persisted.archives[0], false);
+  const matches = (await request('/api/replays')).body.matches;
+  assert.equal(matches.length, 1);
+  const match = matches[0];
+  assert.equal(match.reason, 'time');
+  assert.equal(match.incomplete, false);
+  assert.deepEqual(match.rounds[0].initial, initial);
+  assert.equal(match.rounds[0].wallOrder.length, 136);
+  assert.equal(match.rounds[0].dealOrder.length, 27);
+  assert.ok(match.rounds[0].events.some((event: any) => event.type === 'discard' && event.tile));
+  assert.equal(match.rounds[0].events.at(-1).type, 'result');
+  assert.deepEqual(match.rounds[0].final.players, persisted.game.players);
+  // Recreate the API process around the same durable record; archives are not process memory.
+  const restoredApi = createApi(store, () => 1_800_000_000_000 + 31 * 60_000);
+  const restored = await restoredApi(new Request('http://test/api/replays'));
+  assert.deepEqual(((await restored.json()) as any).matches, matches);
+});
+
+test('forfeit keeps completed rounds, omits the unfinished round and survives both departures and reentry', async () => {
+  const { request, store } = table();
+  const a = await request('/api/join', { name: 'a' });
+  const b = await request('/api/join', { name: 'b' });
+  await request(
+    '/api/action',
+    { revision: b.body.view.room.revision, action: { type: 'start' } },
+    a.body.token,
+  );
+  const saved = (await store.read())!;
+  const room = JSON.parse(saved.data);
+  room.game.players.forEach((player: any) => {
+    player.draws = 18;
+  });
+  await store.compareAndSet(saved.revision, {
+    revision: saved.revision + 1,
+    data: JSON.stringify(room),
+  });
+  const roundEnd = await request(
+    '/api/action',
+    {
+      revision: saved.revision + 1,
+      action: { type: 'discard', index: 13 },
+    },
+    a.body.token,
+  );
+  assert.equal(roundEnd.body.game.phase, 'roundEnd');
+  // Even a completed round remains unpublished until its containing match ends.
+  assert.deepEqual((await request('/api/replays')).body.matches, []);
+  const next = await request(
+    '/api/action',
+    {
+      revision: roundEnd.body.room.revision,
+      action: { type: 'next' },
+    },
+    a.body.token,
+  );
+  assert.equal(next.body.game.round, 2);
+  await request('/api/leave', {}, b.body.token);
+  const remaining = await request('/api/state', undefined, a.body.token);
+  assert.deepEqual(remaining.body.room.forfeit, { loser: 1, winner: 0 });
+  const matches = (await request('/api/replays')).body.matches;
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].reason, 'forfeit');
+  assert.equal(matches[0].winner, 0);
+  assert.equal(matches[0].loser, 1);
+  assert.equal(matches[0].omittedRound, 2);
+  assert.equal(matches[0].rounds.length, 1);
+  assert.equal(matches[0].incomplete, false);
+  await request('/api/leave', {}, a.body.token);
+  assert.deepEqual((await request('/api/replays')).body.matches, matches);
+  const newcomer = await request('/api/join', { name: 'c' });
+  assert.equal(newcomer.status, 200);
+  assert.deepEqual((await request('/api/replays')).body.matches, matches);
+});
+
+test('only the last five matches remain across reloads; older three-match archives remain compatible', async () => {
+  const { request, store } = table();
+  const ids: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = await request('/api/join', { name: `a${i}` });
+    const b = await request('/api/join', { name: `b${i}` });
+    await request(
+      '/api/action',
+      { revision: b.body.view.room.revision, action: { type: 'start' } },
+      a.body.token,
+    );
+    if (i === 5) {
+      const saved = (await store.read())!;
+      const room = JSON.parse(saved.data);
+      delete room.game.replay;
+      await store.compareAndSet(saved.revision, {
+        revision: saved.revision + 1,
+        data: JSON.stringify(room),
+      });
+    }
+    await request('/api/leave', {}, a.body.token);
+    const matches = (await request('/api/replays')).body.matches;
+    ids.unshift(matches[0].id);
+    await request('/api/leave', {}, b.body.token);
+    assert.ok(matches.every((match: any) => match.mode === 'duel'));
+    if (i === 2) {
+      // The previous release retained three archives without mode metadata.
+      const saved = (await store.read())!;
+      const room = JSON.parse(saved.data);
+      assert.equal(room.archives.length, 3);
+      room.archives = room.archives.map((item: any) => {
+        const legacy = JSON.parse(gunzipSync(Buffer.from(item.compressed, 'base64')).toString());
+        delete legacy.mode;
+        return { id: item.id, compressed: gzipSync(JSON.stringify(legacy)).toString('base64') };
+      });
+      await store.compareAndSet(saved.revision, {
+        revision: saved.revision + 1,
+        data: JSON.stringify(room),
+      });
+      const beforeRead = await store.read();
+      const legacyMatches = (await request('/api/replays')).body.matches;
+      assert.deepEqual(
+        legacyMatches.map((match: any) => match.id),
+        ids,
+      );
+      assert.ok(legacyMatches.every((match: any) => match.mode === 'duel'));
+      assert.deepEqual(
+        await store.read(),
+        beforeRead,
+        'reading old modes does not rewrite archives',
+      );
+    }
+  }
+  const matches = (await request('/api/replays')).body.matches;
+  assert.deepEqual(
+    matches.map((match: any) => match.id),
+    ids.slice(0, 5),
+  );
+  assert.equal(new Set(ids).size, 6);
+  assert.equal(JSON.parse((await store.read())!.data).archives.length, 5);
+  assert.equal(matches[0].incomplete, true);
+  assert.deepEqual(matches[0].rounds, []);
+  assert.equal(matches[0].omittedRound, 1);
+  const restoredStore = new MemoryStore();
+  await restoredStore.compareAndSet(null, (await store.read())!);
+  const restoredApi = createApi(restoredStore, () => 1_800_000_000_000);
+  const restored = await restoredApi(new Request('http://test/api/replays'));
+  assert.deepEqual(((await restored.json()) as any).matches, matches);
+});
+
+test('expired seats forfeit once and a failed archive CAS cannot publish an uncommitted departure', async () => {
+  const { request, store, advance } = table();
+  const a = await request('/api/join', { name: 'a' });
+  const b = await request('/api/join', { name: 'b' });
+  await request(
+    '/api/action',
+    { revision: b.body.view.room.revision, action: { type: 'start' } },
+    a.body.token,
+  );
+  const persisted = (await store.read())!;
+  const originalCas = store.compareAndSet.bind(store);
+  store.compareAndSet = async () => false;
+  const rejected = await request('/api/leave', {}, b.body.token);
+  assert.equal(rejected.status, 409);
+  assert.deepEqual(await store.read(), persisted);
+  assert.deepEqual((await request('/api/replays')).body.matches, []);
+  store.compareAndSet = originalCas;
+  advance(24 * 60 * 60_000 + 1);
+  const survivor = await request('/api/state', undefined, a.body.token);
+  assert.equal(survivor.body.room.status, 'aborted');
+  assert.deepEqual(survivor.body.room.forfeit, { loser: 1, winner: 0 });
+  const matches = (await request('/api/replays')).body.matches;
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].reason, 'forfeit');
+  await request('/api/leave', {}, a.body.token);
+  assert.equal((await request('/api/replays')).body.matches.length, 1);
+});
+
+test('reset archives an older ended match atomically even when expiry archiving loses a CAS race', async () => {
+  const { request, store } = table();
+  const a = await request('/api/join', { name: 'a' });
+  const b = await request('/api/join', { name: 'b' });
+  await request(
+    '/api/action',
+    { revision: b.body.view.room.revision, action: { type: 'start' } },
+    a.body.token,
+  );
+  const saved = (await store.read())!;
+  const room = JSON.parse(saved.data);
+  room.game.phase = 'matchEnd';
+  room.game.discardDeadline = null;
+  room.game.result = {
+    reason: 'exhaustive',
+    winner: null,
+    score: null,
+    winningTile: null,
+    waits: [],
+    message: '流局',
+  };
+  delete room.game.replay;
+  const revision = saved.revision + 1;
+  const data = JSON.stringify(room);
+  await store.compareAndSet(saved.revision, { revision, data });
+  const originalCas = store.compareAndSet.bind(store);
+  let raced = false;
+  store.compareAndSet = async (expected, next) => {
+    if (!raced) {
+      raced = true;
+      assert.equal(await originalCas(expected, { revision: revision + 1, data }), true);
+      return false;
+    }
+    return originalCas(expected, next);
+  };
+  const reset = await request(
+    '/api/action',
+    {
+      revision: revision + 1,
+      action: { type: 'reset' },
+    },
+    a.body.token,
+  );
+  assert.equal(reset.status, 200);
+  assert.equal(reset.body.game, null);
+  assert.equal(raced, true);
+  const matches = (await request('/api/replays')).body.matches;
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].id, room.currentMatchId);
+  assert.equal(matches[0].incomplete, true);
+});
+
+test('duel rematch is host-only, preserves the finished replay and settings, and starts atomically', async () => {
+  const { request, store, advance } = table();
+  const a = await request('/api/join', {
+    name: '东家',
+    durationMinutes: 45,
+    targetScore: 45000,
+    discardTimeoutSeconds: 40,
+    redFives: false,
+  });
+  const b = await request('/api/join', { name: '西家' });
+  const started = await request(
+    '/api/action',
+    {
+      revision: b.body.view.room.revision,
+      action: { type: 'start' },
+    },
+    a.body.token,
+  );
+  assert.equal(
+    (
+      await request(
+        '/api/action',
+        {
+          revision: started.body.room.revision,
+          action: { type: 'rematch' },
+        },
+        a.body.token,
+      )
+    ).status,
+    400,
+    'a live match cannot be replaced',
+  );
+
+  // Supply an already settled durable snapshot: this test exercises room
+  // replacement/archival, independently of the engine's settlement rules.
+  const saved = (await store.read())!;
+  const room = JSON.parse(saved.data);
+  room.game.phase = 'matchEnd';
+  room.game.discardDeadline = null;
+  room.game.players[0].score = 46000;
+  room.game.players[1].score = 14000;
+  room.game.result = {
+    reason: 'exhaustive',
+    winner: null,
+    score: null,
+    winningTile: null,
+    waits: [],
+    message: '流局',
+  };
+  const round = room.game.replay[0];
+  round.endedAt = room.game.startedAt + 1000;
+  round.result = room.game.result;
+  round.final = {
+    ...structuredClone(round.initial),
+    players: room.game.players,
+    phase: 'matchEnd',
+    result: room.game.result,
+  };
+  await store.compareAndSet(saved.revision, {
+    revision: saved.revision + 1,
+    data: JSON.stringify(room),
+  });
+  const ended = await request('/api/state', undefined, a.body.token);
+  const revision = ended.body.room.revision;
+  const before = await store.read();
+  assert.equal(
+    (await request('/api/action', { revision, action: { type: 'rematch' } }, b.body.token)).status,
+    403,
+  );
+  assert.deepEqual(await store.read(), before);
+
+  const originalCas = store.compareAndSet.bind(store);
+  store.compareAndSet = async () => false;
+  assert.equal(
+    (await request('/api/action', { revision, action: { type: 'rematch' } }, a.body.token)).status,
+    409,
+  );
+  assert.deepEqual(
+    await store.read(),
+    before,
+    'a failed CAS cannot clear or replace the finished game',
+  );
+  store.compareAndSet = originalCas;
+  advance(2000);
+  const results = await Promise.all(
+    [0, 1].map(() =>
+      request('/api/action', { revision, action: { type: 'rematch' } }, a.body.token),
+    ),
+  );
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  const fresh = results.find((r) => r.status === 200)!.body;
+  assert.equal(fresh.game.phase, 'race');
+  assert.equal(fresh.game.round, 1);
+  assert.deepEqual(
+    fresh.game.players.map((p: any) => p.name),
+    ['东家', '西家'],
+  );
+  assert.deepEqual(
+    fresh.game.players.map((p: any) => p.score),
+    [0, 0],
+  );
+  assert.equal(fresh.game.redFives, false);
+  assert.equal(fresh.game.targetScore, 45000);
+  assert.equal(fresh.game.discardTimeoutSeconds, 40);
+  assert.equal(fresh.room.durationMinutes, 45);
+  const persisted = JSON.parse((await store.read())!.data);
+  assert.notEqual(persisted.currentMatchId, room.currentMatchId);
+  const matches = (await request('/api/replays')).body.matches;
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].id, room.currentMatchId);
+  assert.deepEqual(matches[0].scores, [46000, 14000]);
+  assert.deepEqual(matches[0].rounds[0], round);
+  assert.deepEqual(
+    persisted.players.map((p: any) => p.token),
+    [a.body.token, b.body.token],
+  );
+});
+
+test('duel rematch rejects an abandoned table while reset still returns the survivor to waiting', async () => {
+  const { request } = table();
+  const a = await request('/api/join', { name: 'a' });
+  const b = await request('/api/join', { name: 'b' });
+  await request(
+    '/api/action',
+    { revision: b.body.view.room.revision, action: { type: 'start' } },
+    a.body.token,
+  );
+  await request('/api/leave', {}, b.body.token);
+  const abandoned = await request('/api/state', undefined, a.body.token);
+  const revision = abandoned.body.room.revision;
+  assert.equal(
+    (await request('/api/action', { revision, action: { type: 'rematch' } }, a.body.token)).status,
+    400,
+  );
+  const reset = await request('/api/action', { revision, action: { type: 'reset' } }, a.body.token);
+  assert.equal(reset.status, 200);
+  assert.equal(reset.body.room.status, 'waiting');
+  assert.equal(reset.body.game, null);
+  assert.equal((await request('/api/replays')).body.matches.length, 1);
 });

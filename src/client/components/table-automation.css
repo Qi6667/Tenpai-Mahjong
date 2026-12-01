@@ -1,0 +1,112 @@
+.table-automation {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.table-automation button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid #759183;
+  border-radius: 4px;
+  background: #133a32;
+  color: #d9e0d1;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.table-automation button small {
+  min-width: 20px;
+  border-radius: 8px;
+  background: #3c5a4b;
+  padding: 2px 5px;
+  font-size: 10px;
+}
+.table-automation button[aria-checked='true'] {
+  color: #f7df9b;
+  border-color: #d3b56c;
+}
+.table-automation button[aria-checked='true'] small {
+  color: #19392e;
+  background: #e7cf8c;
+}
+.discard-clock {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  overflow: hidden;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 4px 8px 6px;
+  border: 1px solid #a5b58a;
+  border-radius: 4px;
+  background: #173d32;
+  color: #eee1ae;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.discard-clock b {
+  font-size: 19px;
+  line-height: 1;
+}
+.discard-clock small {
+  font-size: 10px;
+}
+.discard-clock i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: #c5c488;
+}
+.discard-clock-urgent {
+  color: #ffc391;
+  border-color: #dca36f;
+}
+.discard-clock-urgent i {
+  background: #e1a171;
+}
+@media (max-height: 500px), (max-width: 500px) and (orientation: portrait) {
+  .game-main:not(.defending-table) .hand-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 8px;
+  }
+  .game-main:not(.defending-table) .hand-instruction {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .game-main:not(.defending-table) .hand-instruction > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .game-main:not(.defending-table) .action-bar {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 34px;
+  }
+  .game-main:not(.defending-table) .my-hand {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .table-automation {
+    gap: 4px;
+  }
+  .table-automation button {
+    min-height: 28px;
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+  .discard-clock {
+    padding: 3px 6px 5px;
+  }
+  .discard-clock b {
+    font-size: 16px;
+  }
+}

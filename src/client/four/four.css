@@ -1,0 +1,1013 @@
+.four-room {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: #123c32;
+}
+.four-room-playing {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 52px);
+  overflow: hidden;
+}
+.four-error {
+  position: absolute;
+  z-index: 15;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: 85%;
+  padding: 8px 14px;
+  border: 1px solid #e4b285;
+  background: #4a2929;
+  border-radius: 5px;
+  font-size: 13px;
+}
+.four-entry {
+  margin: 60px auto;
+  max-width: 640px;
+  padding: 30px;
+  border: 1px solid #c4af685c;
+  background: #102c28;
+  border-radius: 8px;
+}
+.four-connection {
+  margin: auto;
+  padding: 60px 24px;
+  text-align: center;
+}
+.four-connection h1 {
+  font-size: 22px;
+  color: #e7d69c;
+}
+.four-connection p {
+  color: #c2d0c6;
+}
+.four-connection .button {
+  margin: 6px;
+}
+.four-entry .button,
+.four-result .button {
+  margin: 6px;
+}
+.four-waiting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 0.9fr);
+  gap: 32px;
+  max-width: 1400px;
+  margin: auto;
+  min-height: calc(100dvh - 52px);
+  padding: 24px 4vw;
+  align-items: center;
+}
+.four-waiting-art {
+  margin: 0;
+  min-width: 0;
+}
+.four-waiting-art img {
+  display: block;
+  width: 100%;
+  max-height: 70dvh;
+  object-fit: contain;
+}
+.four-waiting-info {
+  max-width: 580px;
+}
+.four-waiting-info h1 {
+  margin: 5px 0 20px;
+  color: #e7d69c;
+}
+.four-seats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.four-seats > div {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid #8a9e8b55;
+  border-radius: 5px;
+}
+.four-seats > div.occupied {
+  border-color: #d6c38777;
+}
+.four-seats > div > span,
+.four-seats small {
+  color: #afc4b9;
+  font-size: 12px;
+}
+.four-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0;
+  align-items: end;
+}
+.four-settings label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.four-rule-note {
+  font-size: 13px;
+  color: #c2d0c6;
+}
+.four-waiting-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.four-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #061911cf;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.four-modal > section {
+  max-width: 500px;
+  padding: 24px;
+  border: 1px solid #bda46d;
+  background: #173b32;
+  border-radius: 8px;
+}
+.four-modal .button {
+  margin: 4px;
+}
+.four-table-root {
+  --four-tile-w: clamp(32px, 3.8vw, 58px);
+  --four-tile-h: calc(var(--four-tile-w) * 1.4);
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.four-board {
+  --four-center: clamp(132px, 16vw, 196px);
+  --four-river-w: clamp(20px, 2.25vw, 31px);
+  --four-river-h: calc(var(--four-river-w) * 1.4);
+  --four-op-w: clamp(17px, 2.1vw, 29px);
+  position: relative;
+  width: min(100%, 1440px);
+  flex: 1;
+  min-height: 270px;
+  margin: 0 auto;
+  background: radial-gradient(ellipse at center, #25664d55, #123c3200 72%);
+  container-type: size;
+}
+.four-dora {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 12px;
+  padding: 8px 10px;
+  display: grid;
+  gap: 5px;
+  background: #102e29ed;
+  border: 2px solid #ac8b53;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 0 0 2px #243c31,
+    0 4px 12px #0004;
+}
+.four-dora > span {
+  font-size: 11px;
+  color: #ddceaa;
+  letter-spacing: 1px;
+}
+.four-dora > div:not(.point-counters) {
+  display: flex;
+  gap: 3px;
+}
+.four-dora .tile {
+  width: clamp(20px, 2.2vw, 31px);
+  height: clamp(28px, 3.05vw, 43px);
+}
+.four-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--four-center);
+  height: var(--four-center);
+  transform: translate(-50%, -50%);
+  border: 5px solid #9a865b;
+  outline: 3px solid #122c2a;
+  border-radius: 18px;
+  background: #1d3535;
+  box-shadow:
+    inset 0 0 0 4px #364746,
+    0 8px 14px #0006;
+}
+.four-center-info {
+  position: absolute;
+  inset: 31%;
+  border: 1px solid #758f7b;
+  border-radius: 5px;
+  background: #0a2523;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  justify-content: center;
+  align-items: center;
+}
+.four-center-info b {
+  color: #a8e4cd;
+  font-size: clamp(13px, 1.5vw, 21px);
+}
+.four-center-info span {
+  font-size: clamp(12px, 1.4vw, 19px);
+  color: #d9c47d;
+}
+.four-tray-teams { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 12px; }
+.four-tray-teams path { stroke: #c2cba955; stroke-width: 1; fill: none; }
+.four-tray-riichi {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  width: 32%;
+  pointer-events: none;
+  transform: translate(-50%, -50%) translateY(calc(var(--four-center) * .255));
+}
+.four-tray-riichi .point-stick { width: 100%; }
+.four-tray-riichi-1 { transform: translate(-50%, -50%) rotate(270deg) translateY(calc(var(--four-center) * .255)); }
+.four-tray-riichi-2 { transform: translate(-50%, -50%) rotate(180deg) translateY(calc(var(--four-center) * .255)); }
+.four-tray-riichi-3 { transform: translate(-50%, -50%) rotate(90deg) translateY(calc(var(--four-center) * .255)); }
+.four-badge[data-team='0'], .four-my-badge[data-team='0'] { border-bottom: 3px solid var(--team-deep-green); }
+.four-badge[data-team='1'], .four-my-badge[data-team='1'] { border-bottom: 3px solid var(--team-light-green); }
+.four-wind {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  width: 70%;
+  height: 24%;
+  left: 15%;
+  font-size: clamp(13px, 1.5vw, 20px);
+}
+.four-wind b {
+  color: #d6d3b0;
+}
+.four-wind small {
+  font-size: clamp(10px, 1.1vw, 15px);
+  color: #e8c97a;
+}
+.four-wind-0 {
+  bottom: 0;
+}
+.four-wind-2 {
+  top: 0;
+  transform: rotate(180deg);
+}
+.four-wind-1 {
+  top: 38%;
+  left: 53%;
+  transform: rotate(270deg);
+}
+.four-wind-3 {
+  top: 38%;
+  left: -23%;
+  transform: rotate(90deg);
+}
+.four-wind-active {
+  background: #c6d78922;
+  box-shadow: inset 0 -3px #ecd484;
+  border-radius: 4px;
+}
+.four-wind-dealer b {
+  color: #ff9685;
+}
+.four-river {
+  position: absolute;
+  z-index: 1;
+  width: calc(var(--four-river-w) * 6 + 10px);
+  height: calc(var(--four-river-h) * 3 + 10px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #b3af7355 transparent;
+}
+.four-river > div {
+  display: grid;
+  grid-template-columns: repeat(6, var(--four-river-w));
+  gap: 2px 1px;
+  padding: 3px 1px;
+}
+.four-river .tile {
+  width: var(--four-river-w);
+  height: var(--four-river-h);
+  min-width: 0;
+  vertical-align: top;
+}
+.four-river-0 {
+  top: calc(50% + var(--four-center) / 2 + 7px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.four-river-2 {
+  bottom: calc(50% + var(--four-center) / 2 + 7px);
+  left: 50%;
+  transform: translateX(-50%) rotate(180deg);
+}
+.four-river-1 {
+  left: calc(50% + var(--four-center) / 2 + 7px);
+  top: 50%;
+  transform: translateY(-50%) rotate(270deg);
+  transform-origin: center;
+  margin-left: calc((var(--four-river-h) * 3 - var(--four-river-w) * 6) / 2);
+}
+.four-river-3 {
+  right: calc(50% + var(--four-center) / 2 + 7px);
+  top: 50%;
+  transform: translateY(-50%) rotate(90deg);
+  margin-right: calc((var(--four-river-h) * 3 - var(--four-river-w) * 6) / 2);
+}
+.four-called {
+  opacity: 0.35;
+}
+.four-discard-queued {
+  visibility: hidden;
+}
+.four-player {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: 66%;
+}
+.four-player-2 {
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.four-player-2 .four-player-cards {
+  transform: rotate(180deg);
+}
+.four-player-1 {
+  right: 5px;
+  top: 50%;
+  transform: translate(50%, -50%) rotate(270deg) translateY(-42px);
+}
+.four-player-3 {
+  left: 5px;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(90deg) translateY(-42px);
+}
+.four-badge {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 12px;
+  border-radius: 4px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  background: #0d292787;
+}
+.four-badge span {
+  font-size: 10px;
+  color: #c2c9ae;
+}
+.four-badge-active {
+  border-color: #e2cd83;
+}
+.four-player-cards {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+}
+.four-concealed {
+  display: flex;
+  gap: 1px;
+  align-items: end;
+}
+.four-concealed .tile,
+.four-hand-slot {
+  display: block;
+  width: var(--four-op-w);
+  height: calc(var(--four-op-w) * 1.4);
+  flex-shrink: 0;
+}
+.four-hand-slot.four-separated {
+  margin-left: clamp(9px, 1.2vw, 18px);
+}
+.four-vacant > .tile {
+  visibility: hidden;
+}
+.four-melds {
+  display: flex;
+  align-items: end;
+  gap: 6px;
+}
+.four-meld {
+  display: flex;
+  align-items: end;
+  gap: 1px;
+}
+.four-meld .tile {
+  width: var(--four-op-w, 25px);
+  height: calc(var(--four-op-w, 25px) * 1.4);
+}
+.four-action-area {
+  z-index: 5;
+  flex-shrink: 0;
+  padding: 4px 12px 8px;
+  width: 100%;
+  background: linear-gradient(transparent, #0b2a24a8);
+}
+.four-my-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+.four-my-badge span {
+  font-size: 12px;
+  color: #d0cda7;
+}
+.four-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-height: 38px;
+  margin-bottom: 12px;
+}
+.four-actions .button {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+.four-turn-info {
+  color: #c6d2bd;
+  font-size: 12px;
+}
+.four-turn-info time {
+  margin: 0 10px;
+  color: #ecd283;
+  font-size: 16px;
+  font-weight: 700;
+}
+.four-turn-info .urgent {
+  color: #ff9c83;
+}
+.four-call-option > span {
+  display: flex;
+}
+.four-call-option .tile {
+  width: 19px;
+  height: 26px;
+}
+.four-my-hand {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 15px;
+}
+.four-my-concealed {
+  display: flex;
+  gap: 2px;
+  align-items: end;
+}
+.four-my-concealed .tile {
+  width: var(--four-tile-w, 42px);
+  height: var(--four-tile-h, 59px);
+  flex-shrink: 0;
+}
+.four-my-concealed .tile-drawn {
+  margin-left: clamp(8px, 1vw, 18px);
+}
+.four-hand-help {
+  display: block;
+  text-align: center;
+  font-size: 10px;
+  color: #b6c6b7;
+  margin-top: 5px;
+}
+.four-shortcuts {
+  position: absolute;
+  left: 8px;
+  bottom: 22px;
+  display: grid;
+  gap: 5px;
+  z-index: 6;
+}
+.four-shortcuts button {
+  font-size: 11px;
+  padding: 6px;
+  background: #0d2a25e6;
+  border: 1px solid #8e976167;
+  text-align: left;
+}
+.four-shortcuts small {
+  color: #d4bf7c;
+  margin-left: 5px;
+}
+.four-shortcuts button[aria-checked='true'] {
+  border-color: #d4bf7c;
+}
+.four-result {
+  position: absolute;
+  z-index: 10;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(650px, 88%);
+  max-height: 76%;
+  overflow-y: auto;
+  border: 1px solid #c7ad69;
+  border-radius: 10px;
+  background: #122f2af5;
+  box-shadow: 0 15px 50px #0006;
+  padding: 18px;
+  text-align: center;
+}
+.four-result h2 {
+  font-size: 20px;
+  margin: 0 0 16px;
+}
+.four-win-result p {
+  font-size: 12px;
+  margin: 5px 0 10px;
+}
+.four-winning-hand {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 8px 0;
+}
+.four-winning-hand .tile {
+  width: clamp(21px, 2.6vw, 34px);
+  height: clamp(29px, 3.6vw, 47px);
+}
+.four-result-ura {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.four-result-ura .tile {
+  width: 24px;
+  height: 34px;
+}
+.four-result-scores {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 16px 0;
+  gap: 8px;
+}
+.four-result-scores > div {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.four-result-scores span {
+  color: #f1d68e;
+  font-size: 16px;
+}
+.four-tile-flight {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  animation: four-tile-flight 0.19s ease-out forwards;
+}
+.four-tile-flight .tile {
+  width: 100%;
+  height: 100%;
+}
+@keyframes four-tile-flight {
+  from {
+    transform: translate(-50%, -50%) rotate(var(--four-flight-from));
+  }
+  to {
+    transform: translate(calc(-50% + var(--four-flight-x)), calc(-50% + var(--four-flight-y)))
+      rotate(var(--four-flight-to)) scale(var(--four-flight-scale));
+  }
+}
+.four-replay-browser {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: #102c28;
+  padding: 12px;
+  overflow: hidden;
+}
+.four-replay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.four-replay-header h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.four-replay-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+  flex: 1;
+  margin-top: 12px;
+}
+.four-replay-list {
+  overflow: auto;
+  border-right: 1px solid #97a47c4d;
+  padding-right: 10px;
+}
+.four-replay-list > button {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid #728576;
+  background: #173c31;
+  font-size: 12px;
+}
+.four-replay-list button[aria-pressed='true'] {
+  border-color: #e1c985;
+  background: #355241;
+}
+.four-replay-list small {
+  font-size: 11px;
+  color: #aebfaf;
+}
+.four-replay-list p {
+  font-size: 13px;
+}
+.four-replay-content {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.four-replay-placeholder {
+  margin: 60px 20px;
+  color: #bacbbd;
+}
+.four-replay-summary {
+  display: grid;
+  gap: 5px;
+  padding: 8px;
+  background: #173c32;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.four-replay-summary span,
+.four-replay-summary small {
+  color: #bfccb9;
+  font-size: 11px;
+}
+.four-replay-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  padding: 8px 0;
+  flex-shrink: 0;
+}
+.four-replay-controls button {
+  padding: 6px 8px;
+  border: 1px solid #8a9c7e;
+  background: #244b3b;
+  font-size: 12px;
+}
+.four-replay-controls button:disabled {
+  opacity: 0.4;
+}
+.four-replay-controls button[aria-pressed='true'] {
+  background: #cdb66b;
+  color: #19372a;
+}
+.four-replay-controls select {
+  min-height: 30px;
+  font-size: 12px;
+  padding: 4px;
+}
+.four-replay-progress {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 11px;
+}
+.four-replay-progress input {
+  accent-color: #e1cd88;
+  min-height: 20px;
+}
+.four-replay-event {
+  text-align: center;
+  min-height: 24px;
+  font-size: 12px;
+  color: #dfcf9a;
+  flex-shrink: 0;
+}
+.four-replay-table-wrap {
+  min-height: 440px;
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.four-replay-table-wrap .four-board {
+  --four-center: clamp(115px, 12vw, 175px);
+  --four-river-w: clamp(18px, 1.9vw, 27px);
+  --four-op-w: clamp(15px, 1.75vw, 25px);
+  min-height: 440px;
+}
+.four-replay-own {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  --four-tile-w: clamp(25px, 2.8vw, 44px);
+  --four-tile-h: calc(var(--four-tile-w) * 1.4);
+}
+.four-replay-wall {
+  position: absolute;
+  z-index: 8;
+  inset: 3% 13% 23%;
+  border: 1px solid #d2ba76;
+  border-radius: 8px;
+  background: #152f2bf7;
+  padding: 12px;
+  overflow-y: auto;
+}
+.four-replay-wall h3 {
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+.four-replay-wall h4 {
+  margin: 12px 0 6px;
+  color: #dbc98f;
+  font-size: 12px;
+}
+.four-replay-wall p {
+  margin: 0;
+  font-size: 11px;
+  color: #b9c8b8;
+}
+.four-wall-tile {
+  display: inline-flex;
+  position: relative;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.four-wall-tile .tile {
+  width: 25px;
+  height: 35px;
+}
+.four-wall-tile > small {
+  text-align: center;
+  font-size: 8px;
+  line-height: 1.1;
+}
+.four-wall-consumed .tile {
+  filter: brightness(0.4) saturate(0.4);
+}
+.four-wall-my-deal {
+  border-color: #eed27d;
+  background: #b5943844;
+}
+.four-wall-blocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.four-wall-blocks > div {
+  display: flex;
+}
+.four-dead-wall {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.four-deal-rows > div {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.four-deal-rows b {
+  font-size: 11px;
+}
+.four-deal-rows > div > div {
+  display: flex;
+  flex-wrap: wrap;
+}
+@media (max-height: 700px) {
+  .four-board {
+    --four-center: 128px;
+    --four-river-w: 21px;
+    --four-op-w: 20px;
+  }
+  .four-player-2 {
+    top: 2px;
+  }
+  .four-player-2 .four-badge {
+    position: absolute;
+    top: 1px;
+    left: calc(100% + 10px);
+  }
+  .four-action-area {
+    padding-bottom: 4px;
+  }
+  .four-my-badge {
+    margin-bottom: 2px;
+  }
+  .four-table-root {
+    --four-tile-w: clamp(29px, 3.2vw, 46px);
+  }
+  .four-actions {
+    margin-bottom: 10px;
+    min-height: 30px;
+  }
+  .four-hand-help {
+    display: none;
+  }
+  .four-actions .button {
+    min-height: 29px;
+    font-size: 12px;
+    padding: 4px 10px;
+  }
+  .four-dora {
+    top: 5px;
+    left: 7px;
+    padding: 5px 7px;
+  }
+  .four-dora .tile {
+    width: 23px;
+    height: 32px;
+  }
+  .four-waiting {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .four-waiting-info h1 {
+    margin-bottom: 10px;
+  }
+  .four-seats > div {
+    padding: 7px 10px;
+    gap: 3px;
+  }
+  .four-settings {
+    margin: 12px 0;
+  }
+  .four-rule-note {
+    margin: 8px 0;
+    font-size: 12px;
+  }
+}
+@media (max-width: 760px) {
+  .four-waiting {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px;
+  }
+  .four-waiting-art {
+    display: none;
+  }
+  .four-waiting-info {
+    margin: auto;
+  }
+  .four-table-root {
+    --four-tile-w: clamp(20px, 5.7vw, 37px);
+  }
+  .four-board {
+    --four-center: clamp(100px, 20vw, 130px);
+    --four-river-w: clamp(15px, 3.2vw, 22px);
+    --four-op-w: clamp(12px, 2.9vw, 21px);
+  }
+  .four-player {
+    max-width: 75%;
+  }
+  .four-player-2 {
+    top: 4px;
+  }
+  .four-player-2 .four-badge {
+    position: static;
+  }
+  .four-badge {
+    font-size: 10px;
+    gap: 6px;
+    padding: 2px;
+  }
+  .four-badge span {
+    font-size: 9px;
+  }
+  .four-player-1 {
+    transform: translate(50%, -50%) rotate(270deg) translateY(-22px);
+  }
+  .four-player-3 {
+    transform: translate(-50%, -50%) rotate(90deg) translateY(-22px);
+  }
+  .four-dora {
+    top: 5px;
+    left: 5px;
+    padding: 5px;
+  }
+  .four-dora .tile {
+    width: 16px;
+    height: 22px;
+  }
+  .four-dora > span {
+    font-size: 9px;
+  }
+  .four-dora > div:not(.point-counters) {
+    gap: 1px;
+  }
+  .four-shortcuts {
+    bottom: 110px;
+    left: 5px;
+  }
+  .four-shortcuts button {
+    font-size: 9px;
+    padding: 4px;
+  }
+  .four-actions {
+    gap: 4px;
+  }
+  .four-turn-info {
+    width: 100%;
+    text-align: center;
+    font-size: 11px;
+  }
+  .four-my-concealed {
+    gap: 1px;
+  }
+  .four-my-hand {
+    gap: 8px;
+  }
+  .four-my-hand .four-melds {
+    --four-op-w: 16px;
+    gap: 3px;
+  }
+  .four-my-concealed .tile-drawn {
+    margin-left: 6px;
+  }
+  .four-replay-layout {
+    grid-template-columns: 130px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .four-replay-list > button {
+    padding: 8px;
+  }
+  .four-replay-header h2 {
+    font-size: 14px;
+  }
+  .four-replay-controls {
+    gap: 3px;
+  }
+  .four-replay-controls button {
+    font-size: 10px;
+    padding: 5px;
+  }
+  .four-replay-table-wrap {
+    min-width: 540px;
+  }
+  .four-replay-content {
+    overflow: auto;
+  }
+  .four-replay-table-wrap .four-board {
+    --four-center: 112px;
+    --four-river-w: 18px;
+    --four-op-w: 16px;
+  }
+  .four-replay-own {
+    --four-tile-w: 27px;
+  }
+  .four-replay-wall {
+    inset: 4% 7% 23%;
+  }
+  .four-result {
+    padding: 12px;
+  }
+  .four-result h2 {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .four-tile-flight {
+    animation-duration: 0.001s;
+  }
+}

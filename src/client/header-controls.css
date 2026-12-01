@@ -1,0 +1,47 @@
+.site-header .header-nickname {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: #d9d7b9;
+  font-size: 12px;
+}
+.site-header .header-nickname > span {
+  flex-shrink: 0;
+}
+.site-header .header-nickname input {
+  min-width: 0;
+  width: 160px;
+  height: 32px;
+  padding: 4px 7px;
+  color: #eceddc;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #c8c5a25c;
+  border-radius: 0;
+  font-size: 14px;
+}
+.site-header .header-player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 200px;
+  color: #e2d7ae;
+  font-size: 14px;
+}
+.site-header .header-volume[aria-pressed='false'] {
+  color: #98aca1;
+}
+@media (max-width: 600px) {
+  .site-header .header-nickname {
+    gap: 5px;
+  }
+  .site-header .header-nickname input {
+    width: 100px;
+    font-size: 12px;
+  }
+  .site-header .header-player-name {
+    max-width: 110px;
+    font-size: 12px;
+  }
+}

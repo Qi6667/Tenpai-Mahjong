@@ -1,0 +1,8 @@
+/* Render the generated black contours as white strokes. Screen keeps the
+   existing green visible through every uninked tile, face and shirt interior. */
+.lobby-scene .ink-line-art,
+.waiting-scene .ink-line-art,
+.four-waiting-art .ink-line-art {
+  filter: grayscale(1) invert(1);
+  mix-blend-mode: screen;
+}

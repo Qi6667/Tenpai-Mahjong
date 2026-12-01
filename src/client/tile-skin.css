@@ -1,0 +1,40 @@
+/* Keep the supplied Regular faces and body; the back uses the local orange variant. */
+.tile.tile-classic {
+  padding: 0 0 3px;
+  background: #f5f0eb url('/tiles/Front.svg') center / 100% 100% no-repeat;
+  border: 1px solid #d3cfc7;
+  border-right: 2px solid #bcb8b0;
+  border-bottom: 4px solid #aaa69f;
+  border-radius: 7px;
+  box-shadow: 0 2px 2px #0005;
+}
+
+.tile.tile-classic.tile-small,
+.tile.tile-classic.tile-tiny {
+  padding: 0 0 1px;
+  border-right-width: 1px;
+  border-bottom-width: 3px;
+  border-radius: 4px;
+}
+
+.tile.tile-classic .tile-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.tile.tile-classic.tile-back,
+button.tile.tile-classic.tile-back.tile-selected:not(:disabled):hover {
+  background: #eda333 url('/tiles/Back-Orange.svg') center / 100% 100% no-repeat;
+  border-color: #f7e8c8;
+  border-right-color: #ce8b2d;
+  border-bottom-color: #b67420;
+}
+
+.tile.tile-classic.tile-selected:not(.tile-back),
+button.tile.tile-classic.tile-selected:not(.tile-back):not(:disabled):hover {
+  /* Selection lifts and outlines the tile without tinting the familiar face. */
+  background: #f5f0eb url('/tiles/Front.svg') center / 100% 100% no-repeat;
+}

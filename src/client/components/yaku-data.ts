@@ -1,0 +1,160 @@
+export interface YakuEntry {
+  id: string;
+  name: string;
+  /** Closed-hand han; 13 and 26 denote single and double yakuman groups. */
+  han: 1 | 2 | 3 | 6 | 13 | 26;
+  openHan?: number;
+  closedOnly?: boolean;
+  description: string;
+  example: string[];
+  note: string;
+  aliases?: string;
+  fourOnly?: boolean;
+}
+
+const ordinary = ['m123', 'p456', 's789', 's234', 'p55'];
+
+/** Examples show complete shapes; the notes supply winning tile and event conditions. */
+export const YAKU: YakuEntry[] = [
+  { id: 'riichi', name: '立直', han: 1, closedOnly: true,
+    description: '门清听牌后宣告立直，并保持手牌。四人模式需支付 1,000 点；双人模式不消耗点棒。',
+    example: ordinary, note: '原持 13 张门清手牌，单骑听五筒并宣告立直；随后和五筒，图中为 14 张和牌完成形。' },
+  { id: 'menzen-tsumo', name: '门前清自摸和', han: 1, closedOnly: true,
+    description: '没有吃、碰、明杠，以自己摸到的牌和牌。暗杠仍算门清。',
+    example: ordinary, note: '全手门清，最后一张由自己摸到。', aliases: '門前清自摸和 门清自摸' },
+  { id: 'ippatsu', name: '一发', han: 1, closedOnly: true,
+    description: '立直后的一巡以内和牌；期间任何人的吃、碰、杠都会打断一发。',
+    example: ordinary, note: '立直后至自己下一次出牌前和牌，期间无人鸣牌。', aliases: '一発' },
+  { id: 'tanyao', name: '断幺九', han: 1,
+    description: '全手只使用 2～8 的数牌，没有一、九和字牌。允许副露。',
+    example: ['m234', 'p345', 's456', 's678', 'p66'], note: '每一张都是中张牌。', aliases: '断么九 断幺' },
+  { id: 'pinfu', name: '平和', han: 1, closedOnly: true,
+    description: '门清的四组顺子，雀头不是三元牌、场风或自风，最后以两面听牌和牌。',
+    example: ['m123', 'm456', 'p234', 's678', 'p55'], note: '原持二三万，和一万；五筒作不计符的雀头。', aliases: '平胡' },
+  { id: 'iipeikou', name: '一杯口', han: 1, closedOnly: true,
+    description: '门清手牌中，有两组花色和数字完全相同的顺子。',
+    example: ['m234', 'm234', 'p345', 's678', 'p66'], note: '两组二三四万构成一杯口。', aliases: '一盃口 一般高' },
+  { id: 'yakuhai', name: '役牌', han: 1,
+    description: '白、发、中任意一组刻子或杠子各计 1 番；场风、自风的刻子或杠子也各计 1 番。风牌同时为场风与自风时计 2 番。',
+    example: ['m123', 'p456', 's789', 'z555', 'm22'], note: '白白白为 1 番役牌；只有一对白不成立。', aliases: '翻牌 白 发 發 中 场风 場風 自风 自風' },
+  { id: 'haitei', name: '海底摸月', han: 1,
+    description: '摸到牌山最后一张正常摸牌，并用它自摸和牌。',
+    example: ordinary, note: '最后一张普通摸牌正好完成此手牌；岭上补牌不算海底。' },
+  { id: 'houtei', name: '河底捞鱼', han: 1, fourOnly: true,
+    description: '荣和本局最后一张普通弃牌。双人麻将只计自摸，不能以此役和牌。',
+    example: ordinary, note: '以本局最后一张普通弃牌完成此手牌。', aliases: '河底撈魚' },
+  { id: 'rinshan', name: '岭上开花', han: 1,
+    description: '完成杠之后，以从王牌补摸的岭上牌自摸和牌。',
+    example: ['m1111', 'p234', 's678', 'm456', 'z55'], note: '杠一万后，补摸白板完成雀头；杠子显示为四张。', aliases: '嶺上開花' },
+  { id: 'chankan', name: '抢杠', han: 1, fourOnly: true,
+    description: '通常指别人把碰出的刻子加杠时，荣和那张加杠牌。双人麻将没有荣和。',
+    example: ['m234', 'p456', 's678', 'm789', 'z55'], note: '单骑听白，别人对白加杠时荣和；国士无双另有抢暗杠特例。', aliases: '槍槓 抢杠和' },
+
+  { id: 'double-riichi', name: '双立直', han: 2, closedOnly: true,
+    description: '在自己第一巡出牌时宣告立直，且此前没有人吃、碰、杠。替代普通立直，不重复计番。',
+    example: ordinary, note: '第一巡出牌后留下 13 张门清手牌，单骑听五筒并宣告；随后和五筒，图中为 14 张完成形。', aliases: 'ダブル立直 两立直' },
+  { id: 'sanshoku', name: '三色同顺', han: 2, openHan: 1,
+    description: '万、筒、索三种花色，各有一组数字相同的顺子。',
+    example: ['m123', 'p123', 's123', 'p456', 'z55'], note: '一二三万、一二三筒、一二三索组成三色同顺。', aliases: '三色同順' },
+  { id: 'ittsuu', name: '一气通贯', han: 2, openHan: 1,
+    description: '同一种花色中，同时组成 123、456、789 三组顺子。',
+    example: ['m123', 'm456', 'm789', 'p234', 'z55'], note: '万子的一二三、四五六、七八九连成一条龙。', aliases: '一気通貫 一气贯通 一条龙' },
+  { id: 'chanta', name: '混全带幺九', han: 2, openHan: 1,
+    description: '每组面子和雀头都含一、九或字牌，且必须同时有顺子和字牌。',
+    example: ['m123', 'p789', 's999', 'z111', 'z55'], note: '每组都带幺九，且含顺子与字牌。', aliases: '混全帯幺九 混全带么九' },
+  { id: 'chiitoitsu', name: '七对子', han: 2, closedOnly: true,
+    description: '由七种不同的对子组成。四张相同牌不能当作两对；固定按 25 符计算。',
+    example: ['m11', 'm99', 'p22', 'p88', 's33', 's77', 'z55'], note: '七个不同牌种，各两张。', aliases: '七対子 七对' },
+  { id: 'toitoi', name: '对对和', han: 2,
+    description: '四组刻子或杠子，加上一组雀头；没有顺子，允许副露。',
+    example: ['m222', 'p444', 's666', 'z111', 'p55'], note: '四组三张相同的牌，加一对五筒。', aliases: '対々和 对对胡 碰碰和' },
+  { id: 'sanankou', name: '三暗刻', han: 2,
+    description: '有三组未经过碰牌的暗刻或暗杠。荣和完成的那组刻子算明刻；其余部分可以副露。',
+    example: ['m222', 'p444', 's666', 'm789', 'z55'], note: '二万、四筒、六索均在手内自行组成暗刻。' },
+  { id: 'sankantsu', name: '三杠子', han: 2,
+    description: '自己完成三组杠，明杠、暗杠和加杠均可。',
+    example: ['m2222', 'p4444', 's6666', 'm789', 'z55'], note: '三组四张牌分别为二万、四筒、六索；补牌后仍须完整和牌。', aliases: '三槓子' },
+  { id: 'sanshoku-doukou', name: '三色同刻', han: 2,
+    description: '万、筒、索三种花色，各有一组数字相同的刻子或杠子。',
+    example: ['m333', 'p333', 's333', 'm678', 'z55'], note: '三万、三筒、三索各组成一组刻子。' },
+  { id: 'honroutou', name: '混老头', han: 2,
+    description: '全手只使用一、九和字牌，且数牌与字牌都有；可为刻子手或七对子。通常会复合对对和或七对子。',
+    example: ['m111', 'm999', 'p111', 'z111', 'z55'], note: '只有幺九牌和字牌；本例还复合对对和。', aliases: '混老頭 混幺九' },
+  { id: 'shousangen', name: '小三元', han: 2,
+    description: '白、发、中之中，两种组成刻子或杠子，剩下一种作雀头。另计两组役牌的番数。',
+    example: ['z555', 'z666', 'z77', 'm123', 'p789'], note: '白刻子、发刻子、中雀头；小三元 2 番加两组役牌共 4 番。' },
+
+  { id: 'honitsu', name: '混一色', han: 3, openHan: 2,
+    description: '只使用一种花色的数牌，加上字牌；两类都必须存在。',
+    example: ['m123', 'm456', 'm789', 'z111', 'z55'], note: '所有数牌都是万子，另有东和白。' },
+  { id: 'junchan', name: '纯全带幺九', han: 3, openHan: 2,
+    description: '每组面子和雀头都含一或九，没有字牌，并且有顺子。替代混全带幺九。',
+    example: ['m123', 'p789', 's999', 'm111', 'p99'], note: '每组均带一或九，且没有任何字牌。', aliases: '純全帯幺九 纯全带么九' },
+  { id: 'ryanpeikou', name: '二杯口', han: 3, closedOnly: true,
+    description: '门清手牌中有两对相同顺子，再加一个雀头。按顺子手计算，不与一杯口或七对子重复。',
+    example: ['m123', 'm123', 'p456', 'p456', 's77'], note: '两组一二三万，以及两组四五六筒。', aliases: '二盃口 两杯口' },
+
+  { id: 'chinitsu', name: '清一色', han: 6, openHan: 5,
+    description: '整副和牌只使用万、筒、索中的一种花色，没有字牌。替代混一色。',
+    example: ['m123', 'm345', 'm567', 'm789', 'm22'], note: '全部十四张牌都是万子。' },
+
+  { id: 'kokushi', name: '国士无双', han: 13, closedOnly: true,
+    description: '十三种幺九牌各至少一张，其中一种再多一张作对子。不能吃、碰、杠。',
+    example: ['m19', 'p19', 's19', 'z11234567'], note: '先持一对东、缺九索，最后和九索；区别于十三面听。', aliases: '国士無双' },
+  { id: 'suuankou', name: '四暗刻', han: 13, closedOnly: true,
+    description: '四组暗刻或暗杠加一个雀头。双碰听牌必须自摸，荣和完成的刻子不算暗刻。',
+    example: ['m111', 'p333', 's555', 's888', 'z22'], note: '已有三组暗刻，八索与南双碰听牌，自摸八索完成第四组暗刻。' },
+  { id: 'daisangen', name: '大三元', han: 13,
+    description: '白、发、中三种牌，全部组成刻子或杠子。',
+    example: ['z555', 'z666', 'z777', 'm123', 'p22'], note: '白白白、发发发、中中中三组齐全。' },
+  { id: 'shousuushii', name: '小四喜', han: 13,
+    description: '四种风牌中，三种组成刻子或杠子，剩下一种作雀头。',
+    example: ['z111', 'z222', 'z333', 'z44', 'm123'], note: '东、南、西各一刻，北作雀头。' },
+  { id: 'tsuuiisou', name: '字一色', han: 13,
+    description: '和牌的所有牌都是东、南、西、北、白、发、中这些字牌。',
+    example: ['z111', 'z222', 'z555', 'z666', 'z77'], note: '四组字牌刻子，加一对中。' },
+  { id: 'ryuuiisou', name: '绿一色', han: 13,
+    description: '全手只使用二、三、四、六、八索与发；可以没有发。',
+    example: ['s234', 's234', 's666', 's888', 'z66'], note: '所有牌面只含绿色图案，发作雀头。', aliases: '緑一色' },
+  { id: 'chinroutou', name: '清老头', han: 13,
+    description: '只使用一与九的数牌，组成四组刻子或杠子加一个雀头，没有字牌。',
+    example: ['m111', 'm999', 'p111', 'p999', 's11'], note: '全手都是一、九数牌；不含字牌和顺子。', aliases: '清老頭 清幺九' },
+  { id: 'suukantsu', name: '四杠子', han: 13,
+    description: '同一人完成四组杠，再以一对雀头和牌。',
+    example: ['m1111', 'p3333', 's5555', 's8888', 'z22'], note: '四组杠加一对南；实际牌数因杠增加。', aliases: '四槓子' },
+  { id: 'chuuren', name: '九莲宝灯', han: 13, closedOnly: true,
+    description: '同一花色的 1112345678999 加任意同花色一张，共十四张；不能副露。',
+    example: ['m111', 'm234', 'm55', 'm678', 'm999'], note: '原持一一二三四五五六七八九九九万，共 13 张；最后和一万形成图示。和牌前不是九面听，计普通九莲宝灯。', aliases: '九蓮宝燈 九莲宝燈' },
+  { id: 'tenhou', name: '天和', han: 13, closedOnly: true,
+    description: '庄家最初配牌与首张摸牌直接组成和牌，尚未出牌或鸣牌。',
+    example: ordinary, note: '庄家开局的十四张牌直接和牌。' },
+  { id: 'chiihou', name: '地和', han: 13, closedOnly: true,
+    description: '闲家以自己的第一张摸牌自摸和牌，此前全场没有吃、碰、杠。',
+    example: ordinary, note: '闲家第一次摸牌时完成，且此前没有鸣牌。' },
+
+  { id: 'kokushi-13', name: '国士无双十三面', han: 26, closedOnly: true,
+    description: '和牌前十三种幺九牌各一张，可听全部十三种；和入任意一种作对子。本游戏计双倍役满。',
+    example: ['m19', 'p19', 's19', 'z11234567'], note: '原先十三种幺九牌各一张，最后和东形成对子。', aliases: '国士無双十三面 国士十三面' },
+  { id: 'suuankou-tanki', name: '四暗刻单骑', han: 26, closedOnly: true,
+    description: '已经持有四组暗刻或暗杠，只听一张组成雀头。自摸或荣和均可，计双倍役满。',
+    example: ['m111', 'p333', 's555', 's888', 'z22'], note: '四组暗刻已完成，原持单张南，和南组成雀头。', aliases: '四暗刻単騎' },
+  { id: 'daisuushii', name: '大四喜', han: 26,
+    description: '东、南、西、北全部组成刻子或杠子，再配一个雀头。本游戏计双倍役满。',
+    example: ['z111', 'z222', 'z333', 'z444', 'm22'], note: '四组风牌刻子齐全，二万作雀头。' },
+  { id: 'junsei-chuuren', name: '纯正九莲宝灯', han: 26, closedOnly: true,
+    description: '和牌前正好是同花色 1112345678999，九面听牌；和入任意同花色牌，计双倍役满。',
+    example: ['m111', 'm234', 'm55', 'm678', 'm999'], note: '原持基础十三张，最后和五万；和牌前一至九万都能和。', aliases: '純正九蓮宝燈 纯正九莲宝燈' },
+];
+
+export const YAKU_TIERS = [
+  { value: 1, label: '1 番' },
+  { value: 2, label: '2 番' },
+  { value: 3, label: '3 番' },
+  { value: 6, label: '6 番' },
+  { value: 13, label: '役满' },
+  { value: 26, label: '双倍役满' },
+] as const;
+
+export function exampleTiles(group: string): string[] {
+  return [...group.slice(1)].map((digit) => group[0] + digit);
+}

@@ -1,0 +1,389 @@
+/* The tray and both six-column rivers share the actual seat axis. */
+.game-main .mahjong-table.tray-table {
+  --tray-size: clamp(166px, 13.5cqw, 198px);
+  --river-tile-width: clamp(29px, 2.5cqw, 35px);
+  --river-tile-height: calc(var(--river-tile-width) * 1.38);
+  position: relative;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.tray-table .table-left-rail {
+  position: absolute;
+  z-index: 4;
+  top: 11px;
+  bottom: 11px;
+  left: 11px;
+  width: 190px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+.tray-table .table-left-rail > * {
+  pointer-events: auto;
+}
+.table-dora-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  width: max-content;
+  max-width: 100%;
+  padding: 10px 11px 9px;
+  border: 1px solid #c3ad7299;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #173c36f2, #0c2926f5);
+  box-shadow:
+    0 3px 10px #0004,
+    inset 0 0 0 3px #d0c18b10;
+}
+.table-dora-panel .dora-label {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+.table-dora-panel .dora-tiles {
+  gap: 2px;
+}
+.tray-table .table-dora-panel .tile-tiny {
+  width: 30px;
+  height: 42px;
+}
+.table-honba-counter {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #e4e9db;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.hundred-point-stick {
+  width: 43px;
+  height: 10px;
+  filter: drop-shadow(0 1px 1px #0005);
+}
+.table-left-controls {
+  width: max-content;
+  max-width: 100%;
+}
+.tray-table .table-statusbar {
+  position: absolute;
+  z-index: 3;
+  top: 9px;
+  right: 11px;
+  height: 28px;
+  gap: 9px;
+  font-size: 11px;
+}
+.tray-table .table-statusbar .table-target {
+  margin: 0;
+  font-size: 10px;
+}
+.tray-table .table-statusbar time {
+  margin: 0;
+  font-size: 17px;
+}
+.tray-table .opponent-area {
+  justify-self: center;
+  max-width: 100%;
+}
+.tray-table .table-center-field {
+  justify-self: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 7px;
+  padding: 0;
+}
+.tray-table .table-center-field > .river {
+  width: calc(var(--river-tile-width) * 6 + 40px);
+  max-width: 100%;
+  justify-self: center;
+  min-height: 0;
+  padding: 0;
+  scrollbar-gutter: stable both-edges;
+  overscroll-behavior: contain;
+}
+.tray-table .table-center-field .opponent-river {
+  /* Local top/left becomes the opponent's first row nearest the tray. */
+  transform: rotate(180deg);
+}
+.tray-table .table-center-field .river-grid {
+  flex-shrink: 0;
+  width: max-content;
+  max-width: 100%;
+  grid-template-columns: repeat(6, var(--river-tile-width));
+  grid-auto-rows: var(--river-tile-height);
+  gap: 3px 2px;
+  padding: 0 4px;
+}
+.tray-table .table-center-field .discard {
+  width: var(--river-tile-width);
+  height: var(--river-tile-height);
+  aspect-ratio: auto;
+}
+.tray-table .table-center-field .tile-small {
+  width: var(--river-tile-width);
+  height: var(--river-tile-height);
+  aspect-ratio: auto;
+}
+.center-tray {
+  position: relative;
+  justify-self: center;
+  width: var(--tray-size);
+  height: var(--tray-size);
+  border: 2px solid #0b2424;
+  border-radius: 7px;
+  background: linear-gradient(145deg, #254546, #112e31);
+  box-shadow:
+    0 2px 4px #0005,
+    inset 0 0 0 5px #1a3939,
+    inset 0 0 0 6px #486361;
+  color: #dfe9e2;
+}
+.tray-wind {
+  position: absolute;
+  font-family: 'KaiTi', 'STKaiti', serif;
+  font-size: clamp(17px, 1.7cqw, 23px);
+  line-height: 1;
+  color: #b8cac2;
+  font-weight: 700;
+}
+.tray-wind-active {
+  color: #f1d78a;
+  text-shadow: 0 0 7px #d8b95755;
+}
+.tray-wind-bottom {
+  bottom: 7px;
+  left: 50%;
+  transform: translateX(-50%) rotate(0deg);
+}
+.tray-wind-right {
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%) rotate(-90deg);
+}
+.tray-wind-top {
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%) rotate(180deg);
+}
+.tray-wind-left {
+  top: 50%;
+  left: 6px;
+  transform: translateY(-50%) rotate(90deg);
+}
+.tray-round-status {
+  position: absolute;
+  inset: 27px 23px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tray-round-status > strong {
+  color: #f2e5bf;
+  font-size: 17px;
+  line-height: 1;
+}
+.tray-round-status > span {
+  color: #b7cbc3;
+  font-size: 12px;
+  line-height: 1;
+}
+.tray-round-status b {
+  color: #f0f4df;
+  font-size: 18px;
+  font-weight: 650;
+}
+.tray-table .me-area {
+  justify-self: center;
+}
+@media (max-width: 1000px), (max-height: 600px) {
+  .game-main .mahjong-table.tray-table {
+    --tray-size: 104px;
+    --river-tile-width: 22px;
+    gap: 4px;
+  }
+  .tray-table .table-left-rail {
+    top: 6px;
+    bottom: 6px;
+    left: 7px;
+    width: 150px;
+    gap: 7px;
+  }
+  .table-dora-panel {
+    gap: 3px;
+    padding: 6px 7px;
+  }
+  .table-dora-panel .dora-label {
+    font-size: 9px;
+  }
+  .tray-table .table-dora-panel .tile-tiny {
+    width: 23px;
+    height: 32px;
+  }
+  .table-honba-counter {
+    gap: 5px;
+    font-size: 10px;
+  }
+  .hundred-point-stick {
+    width: 34px;
+    height: 8px;
+  }
+  .tray-table .table-statusbar {
+    top: 5px;
+    right: 7px;
+    gap: 6px;
+    height: 21px;
+    font-size: 9px;
+    width: 125px;
+    height: auto;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  .tray-table .table-statusbar .table-target {
+    font-size: 9px;
+  }
+  .tray-table .table-statusbar time {
+    font-size: 14px;
+  }
+  .tray-table .table-center-field {
+    gap: 4px;
+  }
+  .tray-table .table-center-field .river-grid {
+    gap: 2px;
+    padding: 0 3px;
+  }
+  .center-tray {
+    border-radius: 5px;
+    box-shadow:
+      0 2px 3px #0004,
+      inset 0 0 0 3px #1a3939,
+      inset 0 0 0 4px #486361;
+  }
+  .tray-wind {
+    font-size: 14px;
+  }
+  .tray-wind-bottom {
+    bottom: 4px;
+  }
+  .tray-wind-top {
+    top: 4px;
+  }
+  .tray-wind-left {
+    left: 3px;
+  }
+  .tray-wind-right {
+    right: 3px;
+  }
+  .tray-round-status {
+    inset: 24px 20px;
+    gap: 5px;
+  }
+  .tray-round-status > strong {
+    font-size: 14px;
+  }
+  .tray-round-status > span {
+    font-size: 10px;
+  }
+  .tray-round-status b {
+    font-size: 17px;
+  }
+}
+@media (max-height: 600px), (max-width: 500px) and (orientation: portrait) {
+  .game-main .mahjong-table.tray-table {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .tray-table .me-area {
+    position: absolute;
+    right: 7px;
+    bottom: 6px;
+    max-width: calc(50% - 85px);
+    gap: 6px;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .tray-table .me-area .player-name {
+    max-width: 75px;
+  }
+  .tray-table .me-area .melds {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .tray-table .opponent-area {
+    gap: 9px;
+    flex-direction: row;
+    align-items: center;
+  }
+  .tray-table .table-center-field {
+    padding-bottom: 2px;
+  }
+}
+
+/* Keep a complete river tile visible above and below the tray on short screens.
+   The player's reference hand shares a row with guess confirmation controls. */
+@media (max-height: 500px), (max-width: 500px) and (orientation: portrait) {
+  .game-main.defending-table {
+    grid-template-rows: minmax(0, 1fr) auto;
+    overflow: hidden;
+  }
+  .game-main.defending-table .mahjong-table.tray-table {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .game-main.defending-table .mahjong-table .opponent-hand {
+    display: none;
+  }
+  .game-main.defending-table .hand-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 9px;
+    padding-top: 2px;
+    padding-bottom: 4px;
+  }
+  .game-main.defending-table .hand-instruction {
+    display: none;
+  }
+  .game-main.defending-table .defender-reference {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 1px 5px;
+    gap: 6px;
+  }
+  .game-main.defending-table .defender-reference-tiles > .tile-small {
+    width: 22px;
+    flex-shrink: 0;
+  }
+  .game-main.defending-table .defender-reference-label span {
+    display: none;
+  }
+  .game-main.defending-table .guess-confirm-bar {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 30px;
+  }
+  .game-main.defending-table .guess-confirm-bar .action-button {
+    min-height: 28px;
+    padding: 2px 9px;
+    font-size: 14px;
+  }
+  .game-main.defending-table .guess-palette {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: min(100%, 550px);
+  }
+  .game-main.defending-table .guess-tile-slot {
+    padding-top: 8px;
+  }
+}

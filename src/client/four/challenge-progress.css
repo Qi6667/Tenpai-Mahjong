@@ -1,0 +1,91 @@
+@font-face {
+  font-family: 'ChallengeCalligraphy';
+  src: url('/fonts/challenge-calligraphy.ttf') format('truetype');
+  font-display: swap;
+  font-weight: 400;
+}
+.four-table-challenge {
+  --challenge-panel-width: clamp(154px, 17vw, 208px);
+  --challenge-ink-size: clamp(16px, 1.65vw, 22px);
+}
+.four-table-challenge .four-board,
+.four-table-challenge .four-action-area {
+  width: calc(100% - var(--challenge-panel-width) - 16px);
+  margin-left: 0;
+  margin-right: auto;
+}
+.challenge-progress-panel {
+  position: absolute;
+  z-index: 4;
+  right: 7px;
+  top: 10px;
+  width: var(--challenge-panel-width);
+  overflow: hidden;
+  border: 2px solid #ac8b53;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 2px #243c31, 0 4px 12px #0004;
+}
+.challenge-team {
+  padding: 8px 8px 10px;
+  background: var(--team-deep-green);
+}
+.challenge-team[data-team='1'] { background: var(--team-light-green); }
+.challenge-team + .challenge-team { border-top: 1px solid #d6c48b8c; }
+.challenge-team > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  color: #f0e5bf;
+  font-size: 12px;
+}
+.challenge-team > header b { font-weight: 600; letter-spacing: .12em; }
+.challenge-team > header > span { font-size: 10px; font-variant-numeric: tabular-nums; }
+.challenge-scrolls {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.challenge-scroll {
+  height: calc(var(--challenge-ink-size) * 6.5);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 5px 1px;
+  color: #f4edcf;
+  background: #e9e3cb0b;
+  border-inline: 1px solid #e8dfb35c;
+  border-block: 3px solid #c1ac72;
+  border-radius: 2px;
+  box-shadow: 0 2px 3px #001c1640;
+  transition: opacity 180ms ease, filter 180ms ease;
+}
+.challenge-scroll > span {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: 'ChallengeCalligraphy', 'STXingkai', cursive;
+  font-size: var(--challenge-ink-size);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: .035em;
+}
+.challenge-scroll.is-cleared { opacity: .24; filter: brightness(.55); box-shadow: none; }
+@media (max-height: 700px), (max-width: 900px) {
+  .four-table-challenge { --challenge-panel-width: 150px; --challenge-ink-size: 15px; }
+  .challenge-progress-panel { top: 5px; }
+  .challenge-team { padding: 6px; }
+  .challenge-team > header { margin-bottom: 5px; font-size: 10px; }
+  .challenge-scrolls { gap: 4px; }
+}
+@media (max-height: 450px), (max-width: 650px) {
+  .four-table-challenge { --challenge-panel-width: 132px; --challenge-ink-size: 12px; }
+  .challenge-progress-panel { right: 5px; }
+  .challenge-team { padding: 5px; }
+  .challenge-team > header { margin-bottom: 4px; }
+  .challenge-scrolls { gap: 3px; }
+  .challenge-scroll { padding-top: 3px; border-block-width: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .challenge-scroll { transition: none; } }

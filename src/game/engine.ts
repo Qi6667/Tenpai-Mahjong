@@ -1,7 +1,10 @@
 import Majiang from '@kobalab/majiang-core';
+import { recordActionReplay, startRoundReplay } from './replay';
+import type { ReplayDeal, ReplayWallBreak } from './replay-types';
 import type {
   AvailableActions,
   CallOption,
+  DiscardTimeoutSeconds,
   GameAction,
   GameState,
   GameView,
@@ -21,6 +24,10 @@ export class GameError extends Error {
 }
 
 const other = (seat: Seat): Seat => (seat === 0 ? 1 : 0);
+export const DEFAULT_TARGET_SCORE = 30_000;
+export const DEFAULT_DISCARD_TIMEOUT_SECONDS: DiscardTimeoutSeconds = 20;
+export const isDiscardTimeoutSeconds = (value: unknown): value is DiscardTimeoutSeconds =>
+  typeof value === 'number' && [20, 30, 40, 60].includes(value);
 export const normalizeTile = (tile: Tile): Tile => tile.replace('0', '5');
 export const TILE_TYPES: Tile[] = ['m', 'p', 's', 'z'].flatMap((suit) =>
   Array.from({ length: suit === 'z' ? 7 : 9 }, (_, i) => `${suit}${i + 1}`),
@@ -55,6 +62,37 @@ function shuffledWall(redFives: boolean): Tile[] {
     [tiles[i], tiles[j]] = [tiles[j]!, tiles[i]!];
   }
   return tiles;
+}
+
+/** WRC 2025 §§7.2–7.5: choose the wall counter-clockwise, count stacks clockwise
+ * from its owner's right, and draw from the left of the break. Raw sides are
+ * stored clockwise: East, North, West, South; each stack is top then bottom.
+ * The two-player packet deal remains this game's own rule.
+ */
+export function cutWall(raw: Tile[], dice: [number, number]) {
+  requireThat(
+    raw.length === 136 && dice.every((die) => Number.isInteger(die) && die >= 1 && die <= 6),
+    '切牌需要完整 136 张牌和两枚有效骰子',
+  );
+  const total = dice[0] + dice[1];
+  const side = ((total - 1) % 4) as ReplayWallBreak['side'];
+  const clockwiseSide = (4 - side) % 4;
+  const startSlot = (clockwiseSide * 34 + total * 2) % 136;
+  const clockwise = Array.from({ length: 136 }, (_, index) => (startSlot + index) % 136);
+  const dead: number[] = [];
+  for (let index = 134; index >= 122; index -= 2)
+    dead.push(clockwise[index]!, clockwise[index + 1]!);
+  const order = [...clockwise.slice(0, 122), ...dead];
+  const wallBreak: ReplayWallBreak = {
+    version: 1,
+    diceTotal: total,
+    side,
+    stacksFromRight: total,
+    startStack: total + 1,
+    startSlot,
+    order,
+  };
+  return { wall: order.map((slot) => raw[slot]!), wallBreak };
 }
 
 function sortHand(hand: Tile[]): Tile[] {
@@ -109,11 +147,11 @@ function isFuriten(player: Player, waits: Tile[], discarded?: Tile): boolean {
   );
 }
 
-function emptyPlayer(name: string, score = 0, sticks = 10): Player {
+function emptyPlayer(name: string, score = 0): Player {
   return {
     name,
     score,
-    sticks,
+    sticks: 0,
     hand: [],
     drawnIndex: null,
     river: [],
@@ -128,15 +166,29 @@ export function createMatch(
   names: [string, string],
   durationMinutes: number,
   now = Date.now(),
-  options: { redFives?: boolean } = {},
+  options: { redFives?: boolean; targetScore?: number; discardTimeoutSeconds?: number } = {},
 ): GameState {
   requireThat(
     Number.isFinite(durationMinutes) && durationMinutes >= 5 && durationMinutes <= 180,
     '总限时须为 5 至 180 分钟',
   );
+  const targetScore = options.targetScore ?? DEFAULT_TARGET_SCORE;
+  requireThat(
+    Number.isInteger(targetScore) && targetScore >= 1000 && targetScore <= 1_000_000,
+    '目标分须为 1000 至 1000000 的整数',
+  );
+  const discardTimeoutSeconds = options.discardTimeoutSeconds ?? DEFAULT_DISCARD_TIMEOUT_SECONDS;
+  requireThat(
+    isDiscardTimeoutSeconds(discardTimeoutSeconds),
+    '每次出牌时间须为 20、30、40 或 60 秒',
+  );
   const state: GameState = {
     version: 1,
     redFives: options.redFives ?? true,
+    targetScore,
+    discardTimeoutSeconds,
+    discardDeadline: null,
+    honba: 0,
     players: [emptyPlayer(names[0]), emptyPlayer(names[1])],
     dealer: 0,
     round: 0,
@@ -176,19 +228,25 @@ function event(state: GameState, message: string) {
 }
 
 function startRound(state: GameState, now: number) {
-  const tiles = shuffledWall(state.redFives ?? true);
-  state.players = state.players.map((p) => emptyPlayer(p.name, p.score, p.sticks)) as [
-    Player,
-    Player,
-  ];
+  const wallOrder = shuffledWall(state.redFives ?? true);
+  state.dice = [randomInt(6) + 1, randomInt(6) + 1];
+  const { wall: tiles, wallBreak } = cutWall(wallOrder, state.dice);
+  const dealOrder: ReplayDeal[] = [];
+  state.players = state.players.map((p) => emptyPlayer(p.name, p.score)) as [Player, Player];
   // Deal three packets of four followed by a single tile, from the shuffled wall.
   for (let packet = 0; packet < 3; packet++) {
     for (const seat of [state.dealer, other(state.dealer)]) {
-      state.players[seat].hand.push(...tiles.splice(0, 4));
+      const packet = tiles.splice(0, 4);
+      state.players[seat].hand.push(...packet);
+      for (const tile of packet)
+        dealOrder.push({ seat, tile, kind: 'deal', slot: wallBreak.order[dealOrder.length] });
     }
   }
-  for (const p of state.players) {
-    p.hand.push(tiles.shift()!);
+  for (const seat of [state.dealer, other(state.dealer)]) {
+    const p = state.players[seat];
+    const tile = tiles.shift()!;
+    p.hand.push(tile);
+    dealOrder.push({ seat, tile, kind: 'deal', slot: wallBreak.order[dealOrder.length] });
     sortHand(p.hand);
   }
   state.deadWall = tiles.splice(-14);
@@ -211,15 +269,29 @@ function startRound(state: GameState, now: number) {
   state.result = null;
   state.roundStartedAt = now;
   state.round++;
-  state.dice = [randomInt(6) + 1, randomInt(6) + 1];
+  const firstDraw = state.wall[0]!;
   drawRace(state, state.dealer, now);
+  dealOrder.push({
+    seat: state.dealer,
+    tile: firstDraw,
+    kind: 'draw',
+    slot: wallBreak.order[dealOrder.length],
+  });
   event(state, `第 ${state.round} 局开局，${state.players[state.dealer].name} 坐庄`);
+  resetDiscardTimer(state, now);
+  startRoundReplay(state, wallOrder, dealOrder, wallBreak);
 }
 
 function endRound(state: GameState, result: RoundResult, now: number) {
   state.result = result;
-  state.phase = now >= state.deadline ? 'matchEnd' : 'roundEnd';
+  state.phase = now >= state.deadline || reachedTarget(state) ? 'matchEnd' : 'roundEnd';
   event(state, result.message);
+}
+
+function reachedTarget(state: GameState) {
+  return state.players.some(
+    (player) => player.score >= (state.targetScore ?? DEFAULT_TARGET_SCORE),
+  );
 }
 
 function exhaustive(state: GameState, now: number) {
@@ -332,13 +404,18 @@ function kanChoices(state: GameState, seat: Seat): CallOption[] {
   });
 }
 
-export function scoreHand(state: GameState, seat: Seat): ScoreResult | null {
-  const p = state.players[seat];
+function scorePlayer(
+  state: GameState,
+  seat: Seat,
+  p: Player,
+  ordinaryTsumo = false,
+): ScoreResult | null {
   if (p.drawnIndex === null) return null;
   const hand = coreHand(p);
   if (Majiang.Util.xiangting(hand) !== -1) return null;
   const riichi = p.declared === 'riichi';
-  const firstDraw = state.phase === 'race' && state.firstCycle && p.river.length === 0;
+  const firstDraw =
+    !ordinaryTsumo && state.phase === 'race' && state.firstCycle && p.river.length === 0;
   const result = Majiang.Util.hule(
     hand,
     null,
@@ -347,13 +424,13 @@ export function scoreHand(state: GameState, seat: Seat): ScoreResult | null {
       zhuangfeng: 0,
       menfeng: seat === state.dealer ? 0 : 2,
       lizhi: riichi ? p.riichiLevel : 0,
-      yifa: riichi && state.ippatsu,
-      lingshang: state.rinshan,
-      haidi: !state.wall.length && !state.rinshan ? 1 : 0,
+      yifa: !ordinaryTsumo && riichi && state.ippatsu,
+      lingshang: !ordinaryTsumo && state.rinshan,
+      haidi: !ordinaryTsumo && !state.wall.length && !state.rinshan ? 1 : 0,
       tianhu: firstDraw ? (seat === state.dealer ? 1 : 2) : 0,
       baopai: state.dora,
       fubaopai: riichi ? state.ura : null,
-      changbang: 0,
+      changbang: ordinaryTsumo ? 0 : (state.honba ?? 0),
       lizhibang: 0,
     }),
   );
@@ -364,7 +441,9 @@ export function scoreHand(state: GameState, seat: Seat): ScoreResult | null {
   return {
     han,
     fu: result.fu,
-    points: result.defen,
+    // The library's defen excludes deposits and honba; its fenpei distributes
+    // 100 points per payer. This game awards the normal four-player total.
+    points: result.defen + (ordinaryTsumo ? 0 : (state.honba ?? 0) * 300),
     yaku: result.hupai.map((yaku) => ({ name: yaku.name, han: yaku.fanshu })),
     title: yakuman
       ? `${yakuman > 1 ? yakuman + ' 倍' : ''}役满`
@@ -382,6 +461,43 @@ export function scoreHand(state: GameState, seat: Seat): ScoreResult | null {
   };
 }
 
+export function scoreHand(state: GameState, seat: Seat): ScoreResult | null {
+  return scorePlayer(state, seat, state.players[seat]);
+}
+
+function hasWinningWait(
+  state: GameState,
+  seat: Seat,
+  hand: Tile[],
+  waits: Tile[],
+  declared: 'tenpai' | 'riichi',
+) {
+  // Use the same scoring path as a real win. A declaration needs a yaku on an
+  // ordinary future tsumo, without relying on a later haitei/rinshan/first draw.
+  const player = state.players[seat];
+  return waits.some(
+    (tile) =>
+      scorePlayer(
+        state,
+        seat,
+        {
+          ...player,
+          hand: [...hand, tile],
+          drawnIndex: hand.length,
+          declared,
+          riichiLevel: declared === 'riichi' ? 1 : 0,
+        },
+        true,
+      ) !== null,
+  );
+}
+
+function nextDealer(state: GameState): Seat {
+  return state.result?.reason === 'tsumo' && state.result.winner !== null
+    ? state.result.winner
+    : state.dealer;
+}
+
 function available(state: GameState, seat: Seat): AvailableActions {
   const actions: AvailableActions = {
     discardIndices: [],
@@ -396,7 +512,7 @@ function available(state: GameState, seat: Seat): AvailableActions {
     canNext: false,
   };
   if (state.phase === 'roundEnd') {
-    actions.canNext = true;
+    actions.canNext = seat === nextDealer(state);
     return actions;
   }
   if (state.phase === 'matchEnd') return actions;
@@ -423,12 +539,18 @@ function available(state: GameState, seat: Seat): AvailableActions {
     return legal.includes(notation) ? [index] : [];
   });
   if (state.phase === 'race') {
-    actions.tenpaiIndices = actions.discardIndices.filter((index) => {
+    const candidates = actions.discardIndices.flatMap((index) => {
       const tiles = player.hand.filter((_, i) => i !== index);
       const waits = waitsFor(player, tiles);
-      return waits.length > 0 && !isFuriten(player, waits, player.hand[index]);
+      return waits.length > 0 && !isFuriten(player, waits, player.hand[index])
+        ? [{ index, tiles, waits }]
+        : [];
     });
-    if (hand.menqian && player.sticks > 0) actions.riichiIndices = [...actions.tenpaiIndices];
+    const declaration = hand.menqian ? 'riichi' : 'tenpai';
+    actions.tenpaiIndices = candidates
+      .filter(({ tiles, waits }) => hasWinningWait(state, seat, tiles, waits, declaration))
+      .map(({ index }) => index);
+    if (hand.menqian) actions.riichiIndices = [...actions.tenpaiIndices];
   }
   actions.kans = kanChoices(state, seat);
   actions.canTsumo = scoreHand(state, seat) !== null;
@@ -459,8 +581,46 @@ function kanDraw(state: GameState, seat: Seat) {
   state.firstCycle = false;
 }
 
-/** Immutable reducer: illegal actions never change the original state. */
+function resetDiscardTimer(state: GameState, now: number) {
+  state.discardTimeoutSeconds ??= DEFAULT_DISCARD_TIMEOUT_SECONDS;
+  state.discardDeadline = available(state, state.turn).discardIndices.length
+    ? now + state.discardTimeoutSeconds * 1000
+    : null;
+}
+
+/** Initialize old saves once, or commit at most one real automatic discard.
+ * A newly reached turn starts at now, so a dormant room never burns through
+ * several turns retroactively. Polling an initialized timer returns the same object.
+ */
+export function advanceDiscardTimeout(state: GameState, now = Date.now()): GameState {
+  const choices = available(state, state.turn).discardIndices;
+  const seconds = isDiscardTimeoutSeconds(state.discardTimeoutSeconds)
+    ? state.discardTimeoutSeconds
+    : DEFAULT_DISCARD_TIMEOUT_SECONDS;
+  const deadline = choices.length ? (state.discardDeadline ?? now + seconds * 1000) : null;
+  let current = state;
+  if (state.discardTimeoutSeconds !== seconds || state.discardDeadline !== deadline) {
+    current = { ...state, discardTimeoutSeconds: seconds, discardDeadline: deadline };
+  }
+  if (deadline === null || deadline > now || !choices.length) return current;
+  const drawn = current.players[current.turn].drawnIndex;
+  const index = drawn !== null && choices.includes(drawn) ? drawn : choices[choices.length - 1]!;
+  return reduceAction(current, current.turn, { type: 'discard', index }, now);
+}
+
+/** Immutable entry point: a late manual action cannot replace the timed discard. */
 export function act(state: GameState, seat: Seat, action: GameAction, now = Date.now()): GameState {
+  requireThat(
+    state.discardDeadline === null ||
+      state.discardDeadline === undefined ||
+      state.discardDeadline > now ||
+      !available(state, state.turn).discardIndices.length,
+    '出牌时间已到，请同步最新牌桌',
+  );
+  return reduceAction(state, seat, action, now);
+}
+
+function reduceAction(state: GameState, seat: Seat, action: GameAction, now: number): GameState {
   requireThat(seat === 0 || seat === 1, '无效座位');
   const choices = available(state, seat);
   if (action.type === 'advance') {
@@ -475,25 +635,35 @@ export function act(state: GameState, seat: Seat, action: GameAction, now = Date
     );
     // Combine the safe discard with just the next single draw. A winning tile
     // or legal kan always requires a separate, explicit player decision.
-    const discarded = act(state, seat, { type: 'discard', index: drawnIndex }, now);
+    const discarded = reduceAction(state, seat, { type: 'discard', index: drawnIndex }, now);
     return available(discarded, seat).canDraw
-      ? act(discarded, seat, { type: 'draw' }, now)
+      ? reduceAction(discarded, seat, { type: 'draw' }, now)
       : discarded;
   }
   const next = structuredClone(state);
+  next.targetScore ??= DEFAULT_TARGET_SCORE;
+  next.honba ??= 0;
+  next.riichiPot = 0;
+  for (const p of next.players) p.sticks = 0;
   const player = next.players[seat];
+  let replayAction = action;
 
   switch (action.type) {
     case 'discard': {
       requireThat(choices.discardIndices.includes(action.index), '现在不能打这张牌');
+      let declaration: 'riichi' | 'tenpai' | undefined;
       if (action.declare !== undefined) {
         requireThat(action.declare === 'riichi' || action.declare === 'tenpai', '无效的听牌声明');
-        const allowed = action.declare === 'riichi' ? choices.riichiIndices : choices.tenpaiIndices;
-        requireThat(allowed.includes(action.index), '不能假听或振听宣布；立直还须门清且有点棒');
+        declaration = coreHand(player).menqian ? 'riichi' : 'tenpai';
+        requireThat(
+          choices.tenpaiIndices.includes(action.index),
+          '不能假听或振听宣布；听口须有有效役',
+        );
+        replayAction = { ...action, declare: declaration };
       }
       const tile = player.hand[action.index]!;
       const tsumogiri = action.index === player.drawnIndex;
-      const riichi = action.declare === 'riichi';
+      const riichi = declaration === 'riichi';
       player.hand.splice(action.index, 1);
       player.drawnIndex = null;
       sortHand(player.hand);
@@ -502,6 +672,7 @@ export function act(state: GameState, seat: Seat, action: GameAction, now = Date
       const hidden = next.phase === 'attack' && choices.canTsumo;
       player.river.push({
         tile,
+        fromIndex: action.index,
         tsumogiri,
         riichi,
         called: false,
@@ -509,13 +680,9 @@ export function act(state: GameState, seat: Seat, action: GameAction, now = Date
       });
       next.lastDiscard = { seat, index: player.river.length - 1 };
       next.rinshan = false;
-      if (action.declare) {
-        player.declared = action.declare;
+      if (declaration) {
+        player.declared = declaration;
         player.riichiLevel = riichi ? (next.firstCycle && player.river.length === 1 ? 2 : 1) : 0;
-        if (riichi) {
-          player.sticks--;
-          next.riichiPot++;
-        }
         next.attacker = seat;
         next.frozenWaits = waitsFor(player);
         next.phase = 'guess';
@@ -530,8 +697,8 @@ export function act(state: GameState, seat: Seat, action: GameAction, now = Date
           next.turn = other(seat);
           next.guessBatch++;
           next.guessesThisBatch = 0;
-          event(next, '五张摸切结束，防守方继续猜牌');
-        } else event(next, `${player.name} 摸切`);
+          event(next, '本轮进攻结束，防守方继续猜牌');
+        } else event(next, `${player.name} 出牌`);
       } else {
         if (next.players.every((p) => p.river.length > 0)) next.firstCycle = false;
         next.turn = other(seat);
@@ -550,7 +717,7 @@ export function act(state: GameState, seat: Seat, action: GameAction, now = Date
             now,
           );
         } else if (!callChoices(next, other(seat)).length) drawRace(next, other(seat), now);
-        event(next, `${player.name} ${tsumogiri ? '摸切' : '手切'}`);
+        event(next, `${player.name} 出牌`);
       }
       break;
     }
@@ -657,9 +824,7 @@ export function act(state: GameState, seat: Seat, action: GameAction, now = Date
       const score = scoreHand(next, seat);
       requireThat(choices.canTsumo && score, '当前手牌不能自摸和牌（需要有效役种）');
       const tile = player.hand[player.drawnIndex!]!;
-      const pot = next.riichiPot * 1000;
-      player.score += score.points + pot;
-      next.riichiPot = 0;
+      player.score += score.points;
       endRound(
         next,
         {
@@ -668,24 +833,21 @@ export function act(state: GameState, seat: Seat, action: GameAction, now = Date
           score,
           winningTile: tile,
           waits: next.frozenWaits,
-          message: `${player.name} 自摸，${score.title}，获得 ${score.points}${pot ? ` + 供托 ${pot}` : ''} 点。`,
+          message: `${player.name} 自摸，${score.title}，获得 ${score.points} 点。`,
         },
         now,
       );
       break;
     }
     case 'next': {
-      requireThat(choices.canNext, '当前不能开始下一局');
-      if (now >= next.deadline) {
+      requireThat(choices.canNext, '当前不能开始下一局，请由下一局庄家掷骰');
+      if (now >= next.deadline || reachedTarget(next)) {
         next.phase = 'matchEnd';
-        event(next, '总限时已到，比赛结束');
+        event(next, reachedTarget(next) ? '已达到目标分，比赛结束' : '总限时已到，比赛结束');
       } else {
-        if (
-          next.result?.winner !== null &&
-          next.result?.winner !== undefined &&
-          next.result.winner !== next.dealer
-        )
-          next.dealer = next.result.winner;
+        const nondealerWon = next.result?.reason === 'tsumo' && next.result.winner !== next.dealer;
+        next.honba = nondealerWon ? 0 : (next.honba ?? 0) + 1;
+        next.dealer = nextDealer(next);
         startRound(next, now);
       }
       break;
@@ -693,6 +855,8 @@ export function act(state: GameState, seat: Seat, action: GameAction, now = Date
     default:
       throw new GameError('不支持的牌局操作');
   }
+  resetDiscardTimer(next, now);
+  recordActionReplay(state, next, seat, replayAction, now);
   return next;
 }
 
@@ -701,14 +865,19 @@ export function publicView(state: GameState, seat: Seat): GameView {
   return structuredClone({
     me: seat,
     redFives: state.redFives ?? true,
+    targetScore: state.targetScore ?? DEFAULT_TARGET_SCORE,
+    discardTimeoutSeconds: state.discardTimeoutSeconds ?? DEFAULT_DISCARD_TIMEOUT_SECONDS,
+    discardDeadline: available(state, state.turn).discardIndices.length
+      ? (state.discardDeadline ?? null)
+      : null,
+    honba: state.honba ?? 0,
     players: state.players.map((player, index) => ({
       name: player.name,
       score: player.score,
-      sticks: player.sticks,
       wind: index === state.dealer ? '東' : '西',
       hand: index === seat || revealed ? player.hand : null,
       concealedCount: player.hand.length,
-      drawnIndex: index === seat || revealed ? player.drawnIndex : null,
+      drawnIndex: player.drawnIndex,
       river: player.river.map((discard) => {
         if (!discard.hidden) return discard;
         return !revealed && index !== seat
@@ -720,17 +889,18 @@ export function publicView(state: GameState, seat: Seat): GameView {
       declared: player.declared,
     })) as GameView['players'],
     dealer: state.dealer,
+    nextDealer: nextDealer(state),
     round: state.round,
     phase: state.phase,
     turn: state.turn,
     attacker: state.attacker,
     remaining: state.wall.length,
     dora: state.dora,
+    doraIndicators: state.dora,
     guesses: state.guesses,
     guessBatch: state.guessBatch,
     guessesThisBatch: state.guessesThisBatch,
     attackDrawsLeft: state.attackDrawsLeft,
-    riichiPot: state.riichiPot,
     deadline: state.deadline,
     dice: state.dice,
     result: state.result,

@@ -1,5 +1,29 @@
-dist/
-site.tar.gz
+# Dependencies
 node_modules/
+
+# Build and release outputs
+dist/
+release/
+build/
+site.tar.gz
+
+# Local data and configuration
 .local/
+.openai/
+.wrangler/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Logs
 *.log
+
+# Editor settings
+.vscode/
+.idea/
+
+# System files
+.DS_Store
+Thumbs.db

@@ -1,10 +1,15 @@
+import type { ReplayRound } from './replay-types';
+
 export type Tile = string;
 export type Seat = 0 | 1;
 export type Phase = 'race' | 'response' | 'guess' | 'attack' | 'roundEnd' | 'matchEnd';
 export type Declaration = 'riichi' | 'tenpai';
+export type DiscardTimeoutSeconds = 20 | 30 | 40 | 60;
 
 export interface Discard {
   tile: Tile;
+  /** Visible hand slot before the discard; absent on older saved games. */
+  fromIndex?: number;
   /** Passed winning tile is concealed from the opponent until the hand ends. */
   hidden?: boolean;
   tsumogiri: boolean;
@@ -23,6 +28,7 @@ export interface Meld {
 export interface Player {
   name: string;
   score: number;
+  /** Legacy storage field. Current matches do not use deposits. */
   sticks: number;
   hand: Tile[];
   drawnIndex: number | null;
@@ -68,6 +74,16 @@ export interface GameState {
   version: 1;
   /** Missing on saves from before the red-five setting; those games use reds. */
   redFives?: boolean;
+  /** Missing on older saves; defaults to 30000 cumulative points. */
+  targetScore?: number;
+  /** Missing on older saves; defaults to 20 seconds. */
+  discardTimeoutSeconds?: DiscardTimeoutSeconds;
+  /** Persisted deadline for the current legal discard opportunity only. */
+  discardDeadline?: number | null;
+  /** Missing on older saves; defaults to zero. */
+  honba?: number;
+  /** Complete private round records; never include in the live public view. */
+  replay?: ReplayRound[];
   players: [Player, Player];
   dealer: Seat;
   round: number;
@@ -77,6 +93,7 @@ export interface GameState {
   wall: Tile[];
   deadWall: Tile[];
   kanCount: number;
+  /** Actual indicator tiles; the scoring library resolves their dora. */
   dora: Tile[];
   ura: Tile[];
   lastDiscard: { seat: Seat; index: number } | null;
@@ -88,6 +105,7 @@ export interface GameState {
   ippatsu: boolean;
   rinshan: boolean;
   firstCycle: boolean;
+  /** Legacy storage field; current rules always keep this at zero. */
   riichiPot: number;
   startedAt: number;
   deadline: number;
@@ -112,10 +130,10 @@ export type GameAction =
 export interface PlayerView {
   name: string;
   score: number;
-  sticks: number;
   wind: '東' | '西';
   hand: Tile[] | null;
   concealedCount: number;
+  /** Public position of the separately held draw; never reveals its tile value. */
   drawnIndex: number | null;
   river: Discard[];
   melds: Meld[];
@@ -140,19 +158,26 @@ export interface AvailableActions {
 export interface GameView {
   me: Seat;
   redFives: boolean;
+  targetScore: number;
+  discardTimeoutSeconds: DiscardTimeoutSeconds;
+  discardDeadline: number | null;
+  honba: number;
   players: [PlayerView, PlayerView];
   dealer: Seat;
+  /** Only this seat may roll the dice to start the following round. */
+  nextDealer: Seat;
   round: number;
   phase: Phase;
   turn: Seat;
   attacker: Seat | null;
   remaining: number;
+  /** @deprecated Use doraIndicators. Values have always been indicator tiles. */
   dora: Tile[];
+  doraIndicators: Tile[];
   guesses: Guess[];
   guessBatch: number;
   guessesThisBatch: number;
   attackDrawsLeft: number;
-  riichiPot: number;
   deadline: number;
   dice: [number, number];
   result: RoundResult | null;

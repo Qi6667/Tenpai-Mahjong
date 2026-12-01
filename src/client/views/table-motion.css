@@ -1,0 +1,147 @@
+.opponent-concealed {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.opponent-card {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.opponent-card .tile-small,
+.opponent-card-gap {
+  width: 26px;
+  height: 36px;
+}
+.opponent-card.opponent-drawn {
+  margin-left: 18px;
+  animation: opponent-draw-in 90ms ease-out;
+}
+.opponent-card-out > .tile {
+  visibility: hidden;
+}
+.opponent-card-gap {
+  display: block;
+  pointer-events: none;
+}
+.opponent-observing .opponent-card.opponent-drawn {
+  animation: none;
+}
+.opponent-discard-flight {
+  position: fixed;
+  pointer-events: none;
+  z-index: 80;
+  transform-origin: top left;
+  animation: opponent-discard 190ms cubic-bezier(0.3, 0.05, 0.7, 1) both;
+}
+.opponent-discard-flight .tile-small {
+  width: 100%;
+  height: 100%;
+}
+.flight-back,
+.flight-face {
+  position: absolute;
+  inset: 0;
+}
+.flight-back {
+  animation: reveal-back 190ms linear both;
+}
+.flight-face {
+  animation: reveal-face 190ms linear both;
+}
+.discard.discard-queued > .tile {
+  visibility: hidden;
+}
+.hand-tile-slot {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+  min-height: calc(var(--hand-h) + 12px);
+  padding-top: 12px;
+  touch-action: manipulation;
+}
+.my-hand {
+  padding-top: 0;
+}
+.my-hand .tile {
+  touch-action: manipulation;
+}
+.action-discard {
+  background: #e6c268;
+  border-color: #f8dfa0;
+  color: #20342c;
+}
+.action-discard:hover:not(:disabled) {
+  background: #f5d787;
+}
+.action-discard:disabled {
+  background: #3d5550;
+  border-color: #6b837a;
+  color: #c4d2cb;
+}
+@keyframes opponent-draw-in {
+  from {
+    transform: translateY(-7px);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+@keyframes opponent-discard {
+  0%,
+  12% {
+    transform: translate(var(--flight-start-x), 0) rotate(var(--flight-start-turn)) scale(1);
+  }
+  100% {
+    transform: translate(var(--flight-x), var(--flight-y)) rotate(var(--flight-turn))
+      scale(var(--flight-scale-x), var(--flight-scale-y));
+  }
+}
+@keyframes reveal-back {
+  0%,
+  35% {
+    opacity: 1;
+  }
+  36%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes reveal-face {
+  0%,
+  35% {
+    opacity: 0;
+  }
+  36%,
+  100% {
+    opacity: 1;
+  }
+}
+@media (max-width: 1000px), (max-height: 600px) {
+  .opponent-concealed {
+    gap: 1px;
+  }
+  .opponent-card .tile-small,
+  .opponent-card-gap {
+    width: 19px;
+    height: 27px;
+  }
+  .opponent-card.opponent-drawn {
+    margin-left: 14px;
+  }
+  .defending-table .opponent-hand {
+    display: flex;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .opponent-card.opponent-drawn {
+    animation: none;
+  }
+  .opponent-discard-flight {
+    display: none;
+  }
+  .discard.discard-queued > .tile {
+    visibility: visible;
+  }
+}

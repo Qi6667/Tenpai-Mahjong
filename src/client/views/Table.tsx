@@ -3,6 +3,12 @@ import type { CallOption, GameView, PlayerView, Seat } from '../../game/types';
 import type { RoomAction, RoomInfo } from '../contracts';
 import { Tile, TILE_TYPES, tileName } from '../tiles';
 import { playTileSound } from '../audio';
+import { OpponentHand } from '../components/OpponentHand';
+import { previewDiscard } from '../table-motion';
+import { CenterTray, HundredPointStick } from '../components/CenterTray';
+import { TableAutomation, TurnClock } from '../components/TableAutomation';
+import { MeldTiles } from '../components/MeldTiles';
+import './table-tray.css';
 
 const PHASE_NAMES: Record<GameView['phase'], string> = {
   race: '抢听',
@@ -49,11 +55,9 @@ function PlayerBadge({
         {mine && <small>（你）</small>}
       </b>
       <span className="player-role">
-        {role ?? (player.declared === 'riichi' ? '立直' : player.declared ? '听牌' : '')}
-      </span>
-      <span className="player-sticks" title="剩余立直棒">
-        <i className="riichi-stick" />
-        {player.sticks}
+        {[role, player.declared === 'riichi' ? '立直' : player.declared ? '听牌' : '']
+          .filter(Boolean)
+          .join(' · ')}
       </span>
       <strong className="player-score">
         {player.score.toLocaleString()}
@@ -67,17 +71,7 @@ function Melds({ player }: { player: PlayerView }) {
   return (
     <div className="melds">
       {player.melds.map((meld, i) => (
-        <div key={i} className="meld" title={CALL_NAMES[meld.type]}>
-          {meld.tiles.map((tile, j) => (
-            <Tile
-              key={j}
-              code={tile}
-              small
-              back={meld.type === 'ankan' && (j === 0 || j === 3)}
-              rotated={meld.type !== 'ankan' && j === 0}
-            />
-          ))}
-        </div>
+        <MeldTiles key={i} meld={meld} source={meld.type === 'ankan' ? null : 'opposite'} className="meld" />
       ))}
     </div>
   );
@@ -93,31 +87,27 @@ function River({
   revealed: boolean;
 }) {
   return (
-    <div className={`river ${opponent ? 'opponent-river' : ''}`}>
-      <span className="river-label">{opponent ? '对手牌河' : '你的牌河'}</span>
+    <div
+      className={`river ${opponent ? 'opponent-river' : 'my-river'}`}
+      role="group"
+      aria-label={opponent ? '对手牌河' : '你的牌河'}
+      data-river-rotation={opponent ? 180 : 0}
+    >
       <div className="river-grid">
         {player.river.map((discard, i) => {
           const hidden = !revealed && (discard.hidden || discard.tile === 'back');
           return (
             <div
               key={i}
-              className={`discard ${discard.tsumogiri ? 'tsumogiri' : 'tedashi'} ${discard.called ? 'discard-called' : ''}`}
+              data-discard-index={i}
+              className={`discard ${discard.called ? 'discard-called' : ''}`}
               title={
                 hidden
                   ? '扣牌 · 放过自摸'
-                  : `${tileName(discard.tile)} · ${discard.hidden ? '放过自摸后亮牌' : discard.tsumogiri ? '摸切' : '手切'}${discard.riichi ? ' · 立直' : ''}${discard.called ? ' · 已鸣牌' : ''}`
+                  : `${tileName(discard.tile)}${discard.riichi ? ' · 立直' : ''}${discard.called ? ' · 已鸣牌' : ''}`
               }
             >
-              <Tile
-                code={discard.tile}
-                small
-                back={hidden}
-                rotated={discard.riichi}
-                muted={discard.tsumogiri}
-              />
-              <span className="discard-origin">
-                {discard.hidden ? '扣' : discard.called ? '鸣' : discard.tsumogiri ? '摸' : '手'}
-              </span>
+              <Tile code={discard.tile} small back={hidden} rotated={discard.riichi} />
             </div>
           );
         })}
@@ -133,6 +123,7 @@ export function Table({
   pending,
   now,
   sound,
+  onReturn,
 }: {
   view: GameView;
   room: RoomInfo;
@@ -140,6 +131,7 @@ export function Table({
   pending: boolean;
   now: number;
   sound: boolean;
+  onReturn: () => void;
 }) {
   const me = view.players[view.me];
   const otherSeat = (1 - view.me) as Seat;
@@ -147,14 +139,21 @@ export function Table({
   const myTurn = view.turn === view.me;
   const [declaration, setDeclaration] = useState<'riichi' | 'tenpai' | null>(null);
   const [selectedTile, setSelectedTile] = useState<number | null>(null);
+  const [discardPreview, setDiscardPreview] = useState<{
+    eventId: number;
+    round: number;
+    player: PlayerView;
+  } | null>(null);
   const [guess, setGuess] = useState<string | null>(null);
   const [callGroup, setCallGroup] = useState<CallGroup | null>(null);
+  const [noCalls, setNoCalls] = useState(false);
   const [fast, setFast] = useState(false);
   const [auto, setAuto] = useState(true);
   const inFlight = useRef(false);
   const isEnd = view.phase === 'roundEnd' || view.phase === 'matchEnd';
   const attackMine = view.phase === 'attack' && view.attacker === view.me;
-  const showGuessPalette = view.attacker !== null && view.attacker !== view.me && !isEnd;
+  const showGuessPalette =
+    view.attacker !== null && view.attacker !== view.me && view.phase === 'guess';
   const role = (seat: Seat) =>
     view.attacker === null ? undefined : view.attacker === seat ? '进攻' : '防守';
 
@@ -170,16 +169,30 @@ export function Table({
     async (action: RoomAction) => {
       if (pending || inFlight.current) return;
       inFlight.current = true;
+      if (action.type === 'discard' && view.actions.discardIndices.includes(action.index)) {
+        setDiscardPreview({
+          eventId: view.eventId,
+          round: view.round,
+          player: previewDiscard(
+            me,
+            action.index,
+            action.declare,
+            view.phase === 'attack' && view.actions.canTsumo,
+          ),
+        });
+        playTileSound(sound);
+      }
       setSelectedTile(null);
       setGuess(null);
       setCallGroup(null);
       try {
         await onAction(action);
       } finally {
+        setDiscardPreview(null);
         inFlight.current = false;
       }
     },
-    [onAction, pending],
+    [onAction, pending, view, me, sound],
   );
 
   useEffect(() => {
@@ -188,7 +201,7 @@ export function Table({
     // non-winning tile and draws the next in one network trip.
     const action: RoomAction | null = view.actions.canDraw
       ? { type: 'draw' }
-      : view.actions.canTsumo || view.actions.kans.length || me.drawnIndex === null
+      : view.actions.canTsumo || (!noCalls && view.actions.kans.length) || me.drawnIndex === null
         ? null
         : { type: 'advance' };
     if (!action) return;
@@ -204,6 +217,7 @@ export function Table({
     view.actions.canDraw,
     view.actions.canTsumo,
     view.actions.kans.length,
+    noCalls,
     me.drawnIndex,
     submit,
   ]);
@@ -216,21 +230,23 @@ export function Table({
         : view.actions.discardIndices;
   const selectDiscard = (index: number) => {
     if (!eligible.includes(index) || pending || inFlight.current) return;
-    playTileSound(sound);
-    if (selectedTile !== index) {
-      setSelectedTile(index);
-      return;
-    }
+    setSelectedTile(selectedTile === index ? null : index);
+  };
+  const discardTile = (index: number) => {
+    if (!eligible.includes(index) || pending || inFlight.current) return;
     void submit({ type: 'discard', index, ...(declaration ? { declare: declaration } : {}) });
   };
   const selectGuess = (tile: string) => {
-    if (pending || !view.actions.canGuess || inFlight.current) return;
-    playTileSound(sound);
+    if (pending || !view.actions.canGuess || inFlight.current || guessedTiles.has(tile)) return;
     if (guess !== tile) {
       setGuess(tile);
       return;
     }
     void submit({ type: 'guess', tile });
+  };
+  const confirmGuess = () => {
+    if (guess === null || guessedTiles.has(guess) || !view.actions.canGuess) return;
+    void submit({ type: 'guess', tile: guess });
   };
   const guessedTiles = new Set(view.guesses.map((item) => item.tile));
   const groups: Record<CallGroup, ActionOption[]> = { chi: [], pon: [], kan: [] };
@@ -241,6 +257,7 @@ export function Table({
     });
   for (const option of view.actions.kans) groups.kan.push({ option, action: 'kan' });
   const chooseGroup = (group: CallGroup) => {
+    if (noCalls) return;
     const options = groups[group];
     setSelectedTile(null);
     setDeclaration(null);
@@ -256,40 +273,64 @@ export function Table({
 
   let instruction = '等待对手';
   if (view.phase === 'race' && myTurn)
-    instruction = selectedTile === null ? '点牌选中，再点同一张打出' : '再点选中的牌打出';
+    instruction =
+      selectedTile === null ? '单击选牌，双击打出' : '单击取消，双击打出，也可点「打出」';
   if (view.phase === 'response')
     instruction = view.actions.canPass ? '选择吃、碰、杠，或过' : '等待对手鸣牌';
   if (showGuessPalette)
     instruction = view.actions.canGuess
-      ? `第 ${view.guessesThisBatch + 1} 猜 · ${guess ? '再点选中的牌提交' : '点牌选中，再点同一张猜牌'}`
+      ? `第 ${view.guessesThisBatch + 1} 猜 · ${guess ? '再点浮起的牌或「选择」确认' : '点牌选中，再确认选择'}`
       : '对手逐张摸切中';
   if (view.phase === 'guess' && !showGuessPalette) instruction = '等待对手猜牌';
+  if (view.phase === 'attack' && !attackMine) instruction = '对手逐张摸切中，观察对手手牌与牌河';
   if (attackMine)
     instruction = view.actions.canTsumo
       ? '可以自摸，或扣牌放过'
       : view.actions.kans.length
-        ? '可以暗杠；也可点摸入牌两次放过'
+        ? '可以暗杠；也可双击摸入牌或选中后点「打出」'
         : `逐张进攻 · 剩余 ${view.attackDrawsLeft} 张`;
   if (declaration)
-    instruction = `${declaration === 'riichi' ? '立直' : '听牌'} · 点亮牌选中，再点打出`;
+    instruction = `${declaration === 'riichi' ? '立直' : '听牌'} · 双击亮牌，或选中后点「打出」`;
   if (isEnd) instruction = '本局结束';
+  const visibleMe =
+    discardPreview && discardPreview.eventId === view.eventId && discardPreview.round === view.round
+      ? discardPreview.player
+      : me;
 
   return (
     <main className={`game-main ${showGuessPalette ? 'defending-table' : ''}`}>
-      <section className="mahjong-table" aria-label="双人麻将牌桌">
-        <div className="table-statusbar">
-          <b>东 {view.round} 局</b>
-          <span>{PHASE_NAMES[view.phase]}</span>
-          <span>余 {view.remaining}</span>
-          <span className="dora-label">宝牌</span>
-          <div className="dora-tiles">
-            {view.dora.map((tile, i) => (
-              <Tile key={i} code={tile} tiny />
-            ))}
+      <section className="mahjong-table tray-table" aria-label="双人麻将牌桌">
+        <aside className="table-left-rail" aria-label="指示牌与快捷设置">
+          <div className="table-dora-panel" role="group" aria-label="王牌区与本场棒">
+            <span className="dora-label">宝牌指示牌</span>
+            <div className="dora-tiles">
+              {Array.from({ length: 5 }, (_, i) => {
+                const indicators = view.doraIndicators ?? view.dora;
+                return <Tile key={i} code={indicators[i]} back={i >= indicators.length} tiny />;
+              })}
+            </div>
+            <div
+              className="table-honba-counter"
+              title="百点本场棒"
+              aria-label={`${view.honba ?? 0} 本场`}
+            >
+              <HundredPointStick />
+              <span>× {view.honba ?? 0}</span>
+            </div>
           </div>
-          <span className="table-pot" title="立直供托">
-            <i className="riichi-stick" />
-            {view.riichiPot}
+          <div className="table-left-controls">
+            <TableAutomation
+              view={view}
+              pending={pending}
+              onAction={submit}
+              onNoCallsChange={setNoCalls}
+            />
+          </div>
+        </aside>
+        <div className="table-statusbar">
+          <span>{PHASE_NAMES[view.phase]}</span>
+          <span className="table-target">
+            目标 {view.targetScore?.toLocaleString() ?? '30,000'} 点
           </span>
           <time
             className={view.deadline <= now ? 'time-expired' : ''}
@@ -305,19 +346,14 @@ export function Table({
         <div className="opponent-area">
           <PlayerBadge player={opponent} active={view.turn === otherSeat} role={role(otherSeat)} />
           <div className="opponent-hand">
-            {opponent.hand
-              ? opponent.hand.map((tile, i) => (
-                  <Tile key={i} code={tile} small drawn={i === opponent.drawnIndex} />
-                ))
-              : Array.from({ length: opponent.concealedCount }, (_, i) => (
-                  <Tile key={i} back small />
-                ))}
+            <OpponentHand player={opponent} round={view.round} revealed={isEnd} sound={sound} />
             <Melds player={opponent} />
           </div>
         </div>
-        <div className="rivers-area">
+        <div className="rivers-area table-center-field">
           <River player={opponent} opponent revealed={isEnd} />
-          <River player={me} revealed={isEnd} />
+          <CenterTray view={view} />
+          <River player={visibleMe} revealed={isEnd} />
         </div>
         <div className="me-area">
           <PlayerBadge player={me} active={myTurn} mine role={role(view.me)} />
@@ -340,13 +376,7 @@ export function Table({
           ))}
         </div>
         {!view.guesses.length && <span className="empty-note">尚未猜牌</span>}
-        <span className="river-key">
-          手：手切
-          <br />
-          摸：摸切
-          <br />
-          横牌：立直
-        </span>
+        <span className="river-key">横牌：立直</span>
       </aside>
 
       <section className="hand-panel">
@@ -374,52 +404,105 @@ export function Table({
           )}
         </div>
         {showGuessPalette ? (
-          <div className="guess-palette" aria-label="全部三十四种牌，点同一张两次猜牌">
-            {TILE_TYPES.map((tile) => (
-              <Tile
-                key={tile}
-                code={tile}
-                selected={guess === tile}
-                disabled={pending || !view.actions.canGuess || guessedTiles.has(tile)}
-                className={guessedTiles.has(tile) ? 'tile-guessed' : ''}
-                label={`${tileName(tile)}${guessedTiles.has(tile) ? '，已猜过' : guess === tile ? '，再次点击猜牌' : '，点击选中'}`}
-                onClick={() => selectGuess(tile)}
-              />
-            ))}
-          </div>
+          <>
+            <section className="defender-reference" aria-label="你的手牌，猜牌参考">
+              <div className="defender-reference-label">
+                <b>你的手牌</b>
+                <span>猜牌参考</span>
+              </div>
+              <div className="defender-reference-tiles">
+                {(me.hand ?? []).map((tile, i) => (
+                  <Tile key={`${i}-${tile}`} code={tile} drawn={i === me.drawnIndex} small />
+                ))}
+                <Melds player={me} />
+              </div>
+            </section>
+            <div className="guess-confirm-bar" aria-label="确认猜牌">
+              {guess !== null ? (
+                <>
+                  <span className="guess-selection-name">{tileName(guess)}</span>
+                  <button
+                    type="button"
+                    className="action-button action-discard"
+                    disabled={pending || !view.actions.canGuess}
+                    onClick={confirmGuess}
+                  >
+                    选择
+                  </button>
+                  <button
+                    type="button"
+                    className="action-button action-cancel"
+                    disabled={pending}
+                    onClick={() => setGuess(null)}
+                  >
+                    取消
+                  </button>
+                </>
+              ) : (
+                <span className="guess-selection-hint">
+                  {view.actions.canGuess ? '选中下方牌，确认你猜的听口' : '等待下一次猜牌'}
+                </span>
+              )}
+            </div>
+            <div className="guess-palette" aria-label="全部三十四种牌，选中后再次点击或点选择确认">
+              {TILE_TYPES.map((tile) => (
+                <div
+                  key={tile}
+                  className="guess-tile-slot"
+                  onClick={(event) => {
+                    if (event.target === event.currentTarget) selectGuess(tile);
+                  }}
+                >
+                  <Tile
+                    code={tile}
+                    selected={guess === tile}
+                    disabled={pending || !view.actions.canGuess || guessedTiles.has(tile)}
+                    className={guessedTiles.has(tile) ? 'tile-guessed' : ''}
+                    label={`${tileName(tile)}${guessedTiles.has(tile) ? '，已猜过' : guess === tile ? '，已选中，再次点击或点选择确认' : '，点击选中'}`}
+                    onClick={() => selectGuess(tile)}
+                  />
+                </div>
+              ))}
+            </div>
+          </>
         ) : (
           <>
             <div className="action-bar">
-              {view.actions.riichiIndices.length > 0 && (
+              <TurnClock view={view} now={now} />
+              {eligible.length > 0 && (
                 <button
-                  className={`action-button ${declaration === 'riichi' ? 'action-selected' : ''}`}
-                  disabled={pending}
-                  onClick={() => toggleDeclaration('riichi')}
+                  type="button"
+                  className="action-button action-discard"
+                  disabled={pending || selectedTile === null || !eligible.includes(selectedTile)}
+                  onClick={() => selectedTile !== null && discardTile(selectedTile)}
                 >
-                  立直
+                  打出
                 </button>
               )}
-              {view.actions.tenpaiIndices.length > 0 && (
+              {(view.actions.riichiIndices.length > 0 || view.actions.tenpaiIndices.length > 0) && (
                 <button
-                  className={`action-button ${declaration === 'tenpai' ? 'action-selected' : ''}`}
+                  className={`action-button ${declaration ? 'action-selected' : ''}`}
                   disabled={pending}
-                  onClick={() => toggleDeclaration('tenpai')}
+                  onClick={() =>
+                    toggleDeclaration(view.actions.riichiIndices.length > 0 ? 'riichi' : 'tenpai')
+                  }
                 >
-                  听牌
+                  {view.actions.riichiIndices.length > 0 ? '立直' : '听牌'}
                 </button>
               )}
-              {(['chi', 'pon', 'kan'] as CallGroup[])
-                .filter((group) => groups[group].length > 0)
-                .map((group) => (
-                  <button
-                    key={group}
-                    className={`action-button ${callGroup === group ? 'action-selected' : ''}`}
-                    disabled={pending}
-                    onClick={() => chooseGroup(group)}
-                  >
-                    {{ chi: '吃', pon: '碰', kan: '杠' }[group]}
-                  </button>
-                ))}
+              {!noCalls &&
+                (['chi', 'pon', 'kan'] as CallGroup[])
+                  .filter((group) => groups[group].length > 0)
+                  .map((group) => (
+                    <button
+                      key={group}
+                      className={`action-button ${callGroup === group ? 'action-selected' : ''}`}
+                      disabled={pending}
+                      onClick={() => chooseGroup(group)}
+                    >
+                      {{ chi: '吃', pon: '碰', kan: '杠' }[group]}
+                    </button>
+                  ))}
               {view.actions.canPass && (
                 <button
                   className="action-button"
@@ -469,7 +552,7 @@ export function Table({
                   取消
                 </button>
               )}
-              {callGroup && groups[callGroup].length > 1 && (
+              {!noCalls && callGroup && groups[callGroup].length > 1 && (
                 <div className="call-options" role="group" aria-label="选择鸣牌组合">
                   <b>选择组合</b>
                   {groups[callGroup].map(({ option, action }) => (
@@ -491,18 +574,26 @@ export function Table({
                 </div>
               )}
             </div>
-            <div className="my-hand" aria-label="你的手牌，点同一张两次打出">
-              {(me.hand ?? []).map((tile, i) => (
-                <Tile
+            <div className="my-hand" aria-label="你的手牌，单击选中或取消，双击打出">
+              {(visibleMe.hand ?? []).map((tile, i) => (
+                <div
                   key={`${i}-${tile}`}
-                  code={tile}
-                  drawn={i === me.drawnIndex}
-                  selected={selectedTile === i}
-                  disabled={pending || !eligible.includes(i)}
-                  onClick={() => selectDiscard(i)}
-                  label={`${tileName(tile)}${selectedTile === i ? '，再次点击打出' : ''}`}
-                  className={`${!eligible.includes(i) && eligible.length ? 'tile-ineligible' : ''} ${declaration && eligible.includes(i) ? 'tile-eligible' : ''}`}
-                />
+                  className="hand-tile-slot"
+                  onClick={(event) => {
+                    if (event.target === event.currentTarget) selectDiscard(i);
+                  }}
+                  onDoubleClick={() => discardTile(i)}
+                >
+                  <Tile
+                    code={tile}
+                    drawn={i === visibleMe.drawnIndex}
+                    selected={selectedTile === i}
+                    disabled={pending || !eligible.includes(i)}
+                    onClick={() => selectDiscard(i)}
+                    label={`${tileName(tile)}，${selectedTile === i ? '已选中，单击取消，双击打出' : '单击选中，双击打出'}`}
+                    className={`${!eligible.includes(i) && eligible.length ? 'tile-ineligible' : ''} ${declaration && eligible.includes(i) ? 'tile-eligible' : ''}`}
+                  />
+                </div>
               ))}
             </div>
           </>
@@ -582,21 +673,31 @@ export function Table({
                 disabled={pending}
                 onClick={() => void submit({ type: 'next' })}
               >
-                下一局 · 掷骰
+                掷骰 · 开始下一局
               </button>
             )}
-            {view.phase === 'matchEnd' &&
-              (room.hostSeat === room.seat ? (
+            {view.phase === 'roundEnd' && (
+              <p className="next-dealer-note">
+                {view.actions.canNext
+                  ? '你是下一局庄家，由你掷骰开局。'
+                  : `等待下一局庄家 ${view.players[view.nextDealer].name} 掷骰开局。`}
+              </p>
+            )}
+            {view.phase === 'matchEnd' && (
+              <>
+                <button className="button button-outline" disabled={pending} onClick={onReturn}>
+                  返回界面
+                </button>
                 <button
                   className="button button-primary"
-                  disabled={pending}
-                  onClick={() => void submit({ type: 'reset' })}
+                  disabled={pending || room.hostSeat !== room.seat}
+                  title={room.hostSeat !== room.seat ? '等待房主重新开局' : undefined}
+                  onClick={() => void submit({ type: 'rematch' })}
                 >
-                  返回房间
+                  重新开局
                 </button>
-              ) : (
-                <p>等待房主返回房间。</p>
-              ))}
+              </>
+            )}
           </section>
         </div>
       )}

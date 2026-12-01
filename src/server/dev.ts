@@ -2,12 +2,16 @@ import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { createApi } from './api';
+import { createFourApi, FOUR_MODES, fourModeFromPath } from './four-api';
 import { MemoryStore, type StoredRoom } from './store';
 
 class LocalStore extends MemoryStore {
+  constructor(private filePath = '.local/room.json') {
+    super();
+  }
   async restore() {
     try {
-      const saved = JSON.parse(await readFile('.local/room.json', 'utf8')) as StoredRoom;
+      const saved = JSON.parse(await readFile(this.filePath, 'utf8')) as StoredRoom;
       await super.compareAndSet(null, saved);
     } catch {
       /* A fresh local installation has no saved table. */
@@ -19,9 +23,9 @@ class LocalStore extends MemoryStore {
     this.pending = this.pending
       .catch(() => {})
       .then(async () => {
-        await mkdir('.local', { recursive: true });
-        await writeFile('.local/room.json.tmp', JSON.stringify(next));
-        await rename('.local/room.json.tmp', '.local/room.json');
+        await mkdir(path.dirname(this.filePath), { recursive: true });
+        await writeFile(this.filePath + '.tmp', JSON.stringify(next));
+        await rename(this.filePath + '.tmp', this.filePath);
       });
     await this.pending;
     return true;
@@ -31,6 +35,15 @@ class LocalStore extends MemoryStore {
 const store = new LocalStore();
 await store.restore();
 const api = createApi(store);
+const fourApis = Object.fromEntries(
+  await Promise.all(
+    FOUR_MODES.map(async (mode) => {
+      const modeStore = new LocalStore(`.local/${mode}-room.json`);
+      await modeStore.restore();
+      return [mode, createFourApi(modeStore, mode)] as const;
+    }),
+  ),
+);
 const production = process.argv.includes('--production');
 const vite = production
   ? null
@@ -40,9 +53,13 @@ const types: Record<string, string> = {
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
   '.ogg': 'audio/ogg',
+  '.ttf': 'font/ttf',
+  '.woff2': 'font/woff2',
 };
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
@@ -61,7 +78,8 @@ const server = createServer(async (req, res) => {
       const headers = new Headers();
       for (const [key, value] of Object.entries(req.headers))
         if (value) headers.set(key, Array.isArray(value) ? value.join(', ') : value);
-      const response = await api(
+      const mode = fourModeFromPath(url.pathname);
+      const response = await (mode ? fourApis[mode] : api)(
         new Request(url, {
           method: req.method,
           headers,

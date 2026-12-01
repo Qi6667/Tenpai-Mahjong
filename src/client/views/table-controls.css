@@ -1,0 +1,215 @@
+.game-main {
+  --hand-w: clamp(40px, 5.2cqw, 68px);
+  --hand-h: calc(var(--hand-w) * 1.36);
+}
+.opponent-card .tile-small,
+.opponent-card-gap {
+  width: 29px;
+  height: 40px;
+}
+.river-grid {
+  width: min(100%, 285px);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.river .discard {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 35 / 51;
+}
+.river .tile-small {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 35 / 48;
+}
+.dora-tiles .tile-tiny {
+  width: 30px;
+  height: 42px;
+}
+.guess-history-tiles .tile-small {
+  width: 32px;
+  height: 44px;
+}
+.defender-reference {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 4px 0;
+  padding: 4px 12px;
+  border-radius: 4px;
+  background: #183733;
+  border: 1px solid #506f63;
+}
+.defender-reference-label {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 4px;
+  font-size: 13px;
+}
+.defender-reference-label span {
+  color: #a8bdb2;
+  font-size: 11px;
+}
+.defender-reference-tiles {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 2px;
+}
+.defender-reference-tiles > .tile-small {
+  width: clamp(32px, 3.6cqw, 48px);
+  height: auto;
+  aspect-ratio: 1 / 1.36;
+}
+.defender-reference-tiles > .tile-drawn,
+.defender-reference-tiles > .melds {
+  margin-left: 10px;
+}
+.guess-confirm-bar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+}
+.guess-confirm-bar .action-button {
+  min-width: 68px;
+  min-height: 36px;
+  padding: 5px 14px;
+  font-size: 17px;
+}
+.guess-selection-name {
+  min-width: 55px;
+  color: #f3db98;
+  font-size: 15px;
+}
+.guess-selection-hint {
+  color: #bdcec4;
+  font-size: 12px;
+}
+.guess-palette {
+  width: min(100%, 1080px);
+  grid-template-columns: repeat(18, minmax(0, 1fr));
+  gap: 0 2px;
+  padding-top: 0;
+}
+.guess-tile-slot {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  padding-top: 12px;
+  touch-action: manipulation;
+}
+.guess-palette .tile {
+  touch-action: manipulation;
+}
+.next-dealer-note {
+  color: #c3d4c9;
+  font-size: 13px;
+}
+@media (max-width: 1000px), (max-height: 600px) {
+  .opponent-card .tile-small,
+  .opponent-card-gap {
+    width: 22px;
+    height: 30px;
+  }
+  .river-grid {
+    width: min(100%, 215px);
+  }
+  .dora-tiles .tile-tiny {
+    width: 24px;
+    height: 33px;
+  }
+  .guess-history-tiles .tile-small {
+    width: 26px;
+    height: 36px;
+  }
+  .defender-reference {
+    margin: 3px 0;
+    padding: 4px 7px;
+    gap: 9px;
+  }
+  .defender-reference-label {
+    font-size: 11px;
+    gap: 2px;
+  }
+  .defender-reference-label span {
+    font-size: 10px;
+  }
+  .guess-confirm-bar {
+    min-height: 36px;
+    gap: 8px;
+  }
+  .guess-confirm-bar .action-button {
+    min-height: 32px;
+    padding: 3px 12px;
+    font-size: 16px;
+  }
+}
+.table-round-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.table-round-info > b {
+  color: #f6e9b8;
+}
+.table-round-info .dora-label {
+  margin-left: 4px;
+}
+.table-target {
+  margin-left: auto;
+  color: #c3d5cd;
+  font-size: 12px;
+}
+.table-statusbar time {
+  margin-left: 8px;
+}
+@container (min-width: 950px) {
+  .defending-table .opponent-area {
+    flex-direction: row;
+    justify-content: center;
+    gap: 14px;
+  }
+}
+@media (max-width: 1000px), (max-height: 600px) {
+  .table-round-info {
+    gap: 6px;
+  }
+  .table-round-info .dora-label {
+    font-size: 9px;
+  }
+  .table-target {
+    font-size: 10px;
+  }
+  .table-statusbar {
+    gap: 7px;
+  }
+}
+@media (max-height: 500px), (max-width: 500px) and (orientation: portrait) {
+  .game-main.defending-table {
+    grid-template-rows: minmax(125px, 1fr) auto;
+    overflow-y: auto;
+  }
+  .defending-table .mahjong-table {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .defending-table .me-area {
+    display: none;
+  }
+  .defender-reference-tiles > .tile-small {
+    width: 28px;
+  }
+  .defender-reference {
+    padding: 3px 6px;
+    margin: 2px 0;
+  }
+  .guess-confirm-bar {
+    min-height: 32px;
+  }
+}

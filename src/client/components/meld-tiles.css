@@ -1,0 +1,65 @@
+.meld-tiles {
+  --meld-tile-width: 27px;
+  --meld-tile-height: 37px;
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+}
+.four-melds .meld-tiles {
+  --meld-tile-width: var(--four-op-w, 25px);
+  --meld-tile-height: calc(var(--four-op-w, 25px) * 1.4);
+}
+.meld-tiles-tiny {
+  --meld-tile-width: 24px;
+  --meld-tile-height: 33.6px;
+}
+.meld-tile-slot {
+  position: relative;
+  display: block;
+  width: var(--meld-tile-width);
+  height: var(--meld-tile-height);
+  flex: 0 0 var(--meld-tile-width);
+}
+.meld-tiles .meld-tile-slot > .tile {
+  width: var(--meld-tile-width);
+  height: var(--meld-tile-height);
+  margin: 0;
+  aspect-ratio: auto;
+}
+.meld-called-slot {
+  width: var(--meld-tile-height);
+  height: var(--meld-tile-width);
+  flex-basis: var(--meld-tile-height);
+}
+.meld-tiles .meld-called-slot > .tile {
+  position: absolute;
+  left: 50%;
+  top: calc(100% - var(--meld-tile-width) / 2);
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.meld-stacked-slot {
+  height: calc(var(--meld-tile-width) * 2 + 2px);
+}
+.meld-tiles .meld-stacked-slot > .meld-added-tile {
+  top: calc(var(--meld-tile-width) / 2);
+  z-index: 1;
+}
+@media (max-width: 1000px), (max-height: 600px) {
+  .melds .meld-tiles {
+    --meld-tile-width: 21px;
+    --meld-tile-height: 29px;
+  }
+}
+@media (max-width: 850px) {
+  .replay-game-melds .meld-tiles-tiny {
+    --meld-tile-width: 18px;
+    --meld-tile-height: 25.2px;
+  }
+}
+@media (max-width: 650px) {
+  .replay-game-melds .meld-tiles-tiny {
+    --meld-tile-width: 14px;
+    --meld-tile-height: 19.6px;
+  }
+}

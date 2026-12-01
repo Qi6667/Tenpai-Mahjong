@@ -38,5 +38,24 @@ test('D1 statements run against the actual migration and enforce compare-and-set
   assert.equal((await store.read())?.revision, 1);
   await store.forget('seat');
   assert.equal(await store.lastSeen('seat'), null);
+  const archived = JSON.stringify({
+    players: [null, null],
+    archives: Array.from({ length: 5 }, (_, index) => ({
+      id: `finished-match-${index}`, compressed: `opaque-gzip-base64-${index}`,
+    })),
+  });
+  assert.equal(await store.compareAndSet(1, { revision: 2, data: archived }), true);
+  const restored = new D1Store(adapter);
+  assert.deepEqual({ ...(await restored.read()) }, { revision: 2, data: archived });
+  assert.equal(JSON.parse((await restored.read())!.data).archives.length, 5);
+  assert.equal(
+    await restored.compareAndSet(1, { revision: 2, data: 'stale-without-replay' }),
+    false,
+  );
+  assert.equal(
+    (await restored.read())!.data,
+    archived,
+    'a stale room writer cannot lose committed archives',
+  );
   db.close();
 });
